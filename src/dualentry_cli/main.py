@@ -14,6 +14,7 @@ from dualentry_cli.commands.classifications_lines import app as classifications_
 from dualentry_cli.commands.export_jobs import app as export_jobs_app
 from dualentry_cli.commands.gst_tax_rates import app as gst_tax_rates_app
 from dualentry_cli.commands.ije_extras import IJE_CHECKS, IJE_ONLINE_EXTRA_CHECKS, IJE_TEMPLATE
+from dualentry_cli.commands.quotes import app as quotes_app
 from dualentry_cli.commands.statistical_journals import app as statistical_journals_app
 from dualentry_cli.commands.webhooks import app as webhooks_app
 from dualentry_cli.config import Config
@@ -37,6 +38,7 @@ app.add_typer(make_resource_app("bills", "bill", "bills", has_number=True, has_a
 app.add_typer(accounts_app, name="accounts")  # Accounts has custom filtering (no status/date filters)
 
 # Money-in
+app.add_typer(quotes_app, name="quotes")  # Quotes have their own filters and actions (submit, send)
 app.add_typer(make_resource_app("sales orders", "sales-order", "sales-orders", has_number=True, has_attachments=True, filters=TXN_CUSTOMER), name="sales-orders")
 app.add_typer(make_resource_app("customer payments", "customer-payment", "customer-payments", has_number=True, filters=TXN_CUSTOMER), name="customer-payments")
 app.add_typer(make_resource_app("customer credits", "customer-credit", "customer-credits", has_number=True, filters=TXN_CUSTOMER), name="customer-credits")
