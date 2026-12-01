@@ -9,7 +9,7 @@ from pathlib import Path
 
 import typer
 
-from dualentry_cli.commands import AllPages, Format, Limit, Offset, Search, Status
+from dualentry_cli.commands import AllPages, Format, Limit, Offset, ResumeFlag, Search, Status
 from dualentry_cli.commands.actions import load_json_file, make_action_app, run_list
 from dualentry_cli.output import format_output
 
@@ -17,6 +17,18 @@ app = make_action_app("Manage quotes (requires the CPQ subscription). Approvers 
 
 _REFERENCE_RE = re.compile(r"^QT-?(\d+)$", re.IGNORECASE)
 _DISPLAY_OPTION_KEYS = ("headline_total", "total_rows", "year_by_year")
+
+# Every list filter, so the --all resume hint repeats all of them.
+_RESUME_FLAGS: dict[str, ResumeFlag] = {
+    "search": "--search",
+    "status": "--status",
+    "approval_status": "--approval-status",
+    "company_id": "--company",
+    "customer_id": "--customer",
+    "valid_until_from": "--valid-from",
+    "valid_until_to": "--valid-to",
+    "ordering": "--ordering",
+}
 
 QUOTE_TEMPLATE = {
     "company_id": 1,
@@ -101,6 +113,7 @@ def list_quotes(
     run_list(
         "quotes",
         resource="quote",
+        resume_flags=_RESUME_FLAGS,
         limit=limit,
         offset=offset,
         all_pages=all_pages,

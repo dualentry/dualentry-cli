@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+from typing import NotRequired, TypedDict
 
 from rich.console import Console
 from rich.panel import Panel
@@ -35,7 +38,12 @@ _RECORD_PREFIX: dict[str, str] = {
     "bank-transfer": "BT",
     "fixed-asset": "FA",
     "quote": "QT",
+    "statistical-journal": "SJ",
 }
+
+# Resources whose prefixed display ID wraps the record number (SJ-3 is number 3).
+# Every other prefix wraps the internal ID, which record URLs do not accept.
+_NUMBER_PREFIXED: frozenset[str] = frozenset({"statistical-journal"})
 
 
 def _fmt_id(record_id, resource: str = "") -> str:
@@ -58,6 +66,27 @@ def format_output(data: dict, resource: str = "generic", fmt: str = "human") -> 
         return
 
     _print_detail(data, resource)
+
+
+def _file_size(size: int) -> str:
+    for unit in ("B", "KiB"):
+        if size < 1024:
+            return f"{size:g} {unit}"
+        size /= 1024
+    return f"{size:.1f} MiB"
+
+
+def print_attachments(record: dict, *, label: str) -> None:
+    """Show a record's attachments after an upload, rather than the whole record."""
+    attachments = record.get("attachments") or []
+    table = Table(title=f"Attachments on {label}", show_lines=False)
+    table.add_column("ID", style="dim", justify="right")
+    table.add_column("File", style="bold")
+    table.add_column("Size", justify="right")
+    for a in attachments:
+        table.add_row(str(a.get("id", "-")), a.get("file_name") or "-", _file_size(a["file_size"]) if a.get("file_size") is not None else "-")
+    console.print(table)
+    console.print(f"{len(attachments)} attachment{'s' if len(attachments) != 1 else ''}")
 
 
 # ── Dispatcher ───────────────────────────────────────────────────────
@@ -232,7 +261,7 @@ def _transaction_detail(
         items_table = Table(show_lines=True, title="Line Items")
         items_table.add_column("#", justify="right", style="dim", width=4)
         items_table.add_column("Description", min_width=30)
-        items_table.add_column("Qty", justify="right", width=10)
+        items_table.add_column("Quantity", justify="right", width=12)
         items_table.add_column("Rate", justify="right", width=14)
         items_table.add_column("Amount", justify="right", width=14, style="bold")
 
@@ -845,7 +874,7 @@ def _quote_detail(r):
     lines.add_column("Item", min_width=18)
     lines.add_column("Billing")
     lines.add_column("Service Period", justify="center")
-    lines.add_column("Qty", justify="right")
+    lines.add_column("Quantity", justify="right")
     lines.add_column("Rate", justify="right")
     lines.add_column("Line TCV", justify="right", style="bold")
     for line in r.get("items") or []:
@@ -1243,6 +1272,163 @@ def _classification_detail(r):
 _register("classification", _classification_list, _classification_detail)
 
 
+class ClassificationLine(TypedDict):
+    """One row of `GET /classifications-lines/` (the public v2 line schema)."""
+
+    id: int
+    name: str
+    is_active: bool
+    classification_id: int
+    classification_name: str
+
+
+def _classification_line_list(items: list[ClassificationLine]) -> None:
+    """Render lines with their parent classification, since the list spans all of them."""
+    table = Table(title="Classification Lines", show_lines=False)
+    table.add_column("ID", style="dim", justify="right")
+    table.add_column("Name", min_width=24, style="bold")
+    table.add_column("Classification", min_width=16)
+    table.add_column("Active")
+
+    for r in items:
+        table.add_row(
+            str(r["id"]),
+            r["name"],
+            r["classification_name"],
+            "yes" if r["is_active"] else "no",
+        )
+
+    console.print(table)
+
+
+_register("classification-line", _classification_line_list, None)
+
+
+# ── Webhook ──────────────────────────────────────────────────────────
+
+
+class Webhook(TypedDict):
+    """One webhook as `/webhooks/` returns it. `secret` is only present on create."""
+
+    uuid: str
+    url: str
+    topics: list[str]
+    is_active: bool
+    disabled_at: str | None
+    disabled_reason: str
+    created_at: str
+    last_modified_at: str
+    secret: NotRequired[str]
+
+
+class WebhookTopic(TypedDict):
+    """One entry from `/webhooks/topics/`."""
+
+    name: str
+
+
+class WebhookDelivery(TypedDict):
+    """One delivery attempt from `/webhooks/{uuid}/deliveries/`."""
+
+    event_id: str
+    topic: str
+    status: str
+    attempts: int
+    response_status: int | None
+    last_error: str
+    created_at: str
+    delivered_at: str | None
+
+
+def _webhook_state(r: Webhook, *, verbose: bool = False) -> str:
+    """
+    Active, inactive, or auto-disabled.
+
+    The verbose form adds when and why it was auto-disabled, which explains missing
+    events; the list keeps one word so the UUID and URL keep their width.
+    """
+    if r["disabled_at"]:
+        if not verbose:
+            return "[red]disabled[/red]"
+        reason = f": {r['disabled_reason']}" if r["disabled_reason"] else ""
+        return f"[red]disabled {r['disabled_at'][:10]}{reason}[/red]"
+    return "[green]active[/green]" if r["is_active"] else "[yellow]inactive[/yellow]"
+
+
+def _webhook_list(items: list[Webhook]) -> None:
+    table = Table(title="Webhooks", show_lines=False)
+    table.add_column("UUID", style="dim", no_wrap=True)
+    table.add_column("URL", style="bold", overflow="fold")
+    table.add_column("Topics", justify="right")
+    table.add_column("State", no_wrap=True)
+
+    for r in items:
+        table.add_row(r["uuid"], r["url"], str(len(r["topics"])), _webhook_state(r))
+
+    console.print(table)
+
+
+def _webhook_detail(r: Webhook) -> None:
+    header = Text()
+    header.append("WEBHOOK", style="bold")
+    header.append(f"  {r['url']}", style="bold cyan")
+    console.print(Panel(header, expand=False))
+
+    details = Table.grid(padding=(0, 2))
+    details.add_column(style="dim", min_width=16)
+    details.add_column()
+    details.add_row("UUID:", r["uuid"])
+    details.add_row("State:", _webhook_state(r, verbose=True))
+    details.add_row("Topics:", "\n".join(r["topics"]) or "[yellow]none: receives no events[/yellow]")
+    details.add_row("Created:", _local_minute(r["created_at"]))
+    details.add_row("Modified:", _local_minute(r["last_modified_at"]))
+    console.print(details)
+
+    # Create is the only response that carries the secret, and the API never returns it again.
+    if secret := r.get("secret"):
+        console.print(
+            Panel(
+                f"[bold]{secret}[/bold]\n\nSave this signing secret now. DualEntry will not show it again.",
+                title="Signing secret",
+                border_style="yellow",
+                expand=False,
+            )
+        )
+
+
+def _local_minute(iso: str) -> str:
+    """
+    Show an API timestamp in the viewer's timezone, to the minute.
+
+    The API returns UTC (`...+00:00`); cutting the string would drop the offset and
+    leave a UTC time that reads as local. A naive timestamp is shown as given.
+    """
+    moment = datetime.fromisoformat(iso)
+    if moment.tzinfo is not None:
+        moment = moment.astimezone()
+    return moment.strftime("%Y-%m-%d %H:%M")
+
+
+def _webhook_delivery_list(items: list[WebhookDelivery]) -> None:
+    table = Table(title="Webhook Deliveries", show_lines=False)
+    table.add_column("Created", style="dim", no_wrap=True)
+    table.add_column("Topic", style="bold", overflow="fold")
+    table.add_column("Status")
+    table.add_column("Tries", justify="right")
+    table.add_column("HTTP", justify="right")
+    table.add_column("Error", max_width=40)
+
+    for r in items:
+        http = str(r["response_status"]) if r["response_status"] is not None else "-"
+        table.add_row(_local_minute(r["created_at"]), r["topic"], r["status"], str(r["attempts"]), http, r["last_error"] or "-")
+
+    console.print(table)
+
+
+_register("webhook", _webhook_list, _webhook_detail)
+_register("webhook-delivery", _webhook_delivery_list, None)
+
+
 # ── Depreciation Book ────────────────────────────────────────────────
 
 
@@ -1306,6 +1492,346 @@ def _workflow_detail(r):
 
 
 _register("workflow", _workflow_list, _workflow_detail)
+
+
+# ── Custom field ─────────────────────────────────────────────────────
+
+
+def _custom_field_list(items):
+    table = Table(title="Custom Fields", show_lines=False)
+    table.add_column("ID", style="dim", justify="right")
+    table.add_column("Name", min_width=20, style="bold")
+    table.add_column("Type")
+    table.add_column("Active")
+
+    for r in items:
+        table.add_row(
+            str(r.get("id", "")),
+            r.get("name", "-"),
+            str(r.get("field_type", "-")),
+            "yes" if r.get("is_active") else "no",
+        )
+
+    console.print(table)
+
+
+def _custom_field_detail(r):
+    header = Text()
+    header.append("CUSTOM FIELD", style="bold")
+    header.append(f"  {r.get('name', '')}", style="bold cyan")
+    console.print(Panel(header, expand=False))
+
+    details = Table.grid(padding=(0, 2))
+    details.add_column(style="dim", min_width=16)
+    details.add_column()
+    details.add_row("ID:", str(r.get("id", "-")))
+    details.add_row("Name:", r.get("name", "-"))
+    details.add_row("Type:", str(r.get("field_type", "-")))
+    details.add_row("Active:", "yes" if r.get("is_active") else "no")
+    console.print(details)
+
+
+_register("custom-field", _custom_field_list, _custom_field_detail)
+
+
+# ── Product tax code ─────────────────────────────────────────────────
+
+
+def _product_tax_code_list(items):
+    table = Table(title="Product Tax Codes", show_lines=False)
+    table.add_column("ID", style="dim", justify="right")
+    table.add_column("Code", style="bold")
+    table.add_column("Description", min_width=24)
+    table.add_column("Active")
+
+    for r in items:
+        table.add_row(
+            str(r.get("id", "")),
+            r.get("code", "-"),
+            (r.get("description") or "-")[:40],
+            "yes" if r.get("is_active") else "no",
+        )
+
+    console.print(table)
+
+
+def _product_tax_code_detail(r):
+    header = Text()
+    header.append("PRODUCT TAX CODE", style="bold")
+    header.append(f"  {r.get('code', '')}", style="bold cyan")
+    console.print(Panel(header, expand=False))
+
+    details = Table.grid(padding=(0, 2))
+    details.add_column(style="dim", min_width=16)
+    details.add_column()
+    details.add_row("ID:", str(r.get("id", "-")))
+    details.add_row("Code:", r.get("code", "-"))
+    details.add_row("Description:", r.get("description", "-"))
+    details.add_row("Source:", str(r.get("source", "-")))
+    details.add_row("Active:", "yes" if r.get("is_active") else "no")
+    console.print(details)
+
+
+_register("product-tax-code", _product_tax_code_list, _product_tax_code_detail)
+
+
+# ── VAT rate ─────────────────────────────────────────────────────────
+
+
+def _vat_rate_list(items):
+    table = Table(title="VAT Rates", show_lines=False)
+    table.add_column("ID", style="dim", justify="right")
+    table.add_column("Country")
+    table.add_column("Name", min_width=20, style="bold")
+    table.add_column("Rate", justify="right")
+    table.add_column("Active")
+
+    for r in items:
+        table.add_row(
+            str(r.get("id", "")),
+            r.get("country_code", "-"),
+            r.get("name", "-"),
+            str(r.get("rate", "-")),
+            "yes" if r.get("is_active") else "no",
+        )
+
+    console.print(table)
+
+
+def _vat_rate_detail(r):
+    header = Text()
+    header.append("VAT RATE", style="bold")
+    header.append(f"  {r.get('name', '')}", style="bold cyan")
+    console.print(Panel(header, expand=False))
+
+    details = Table.grid(padding=(0, 2))
+    details.add_column(style="dim", min_width=16)
+    details.add_column()
+    details.add_row("ID:", str(r.get("id", "-")))
+    details.add_row("Country:", r.get("country_code", "-"))
+    details.add_row("Name:", r.get("name", "-"))
+    details.add_row("Rate:", str(r.get("rate", "-")))
+    details.add_row("Type:", str(r.get("rate_type", "-")))
+    details.add_row("Tax type:", str(r.get("tax_type", "-")))
+    details.add_row("Valid from:", str(r.get("valid_from", "-")))
+    details.add_row("Valid to:", str(r.get("valid_to", "-")))
+    console.print(details)
+
+
+_register("vat-rate", _vat_rate_list, _vat_rate_detail)
+
+
+# ── GST tax rate ─────────────────────────────────────────────────────
+
+
+class GstTaxRateComponent(TypedDict):
+    """One part of a split rate, e.g. the CGST half of an India intra-state rate."""
+
+    id: int
+    component_type: str
+    rate: str
+    region: str | None
+    position: int
+
+
+class GstTaxRate(TypedDict):
+    """One rate from `/gst-tax-rates/`. `rate` is a fraction: "0.100000" is 10%."""
+
+    id: int
+    country_code: str
+    name: str
+    rate: str
+    tax_treatment: str
+    supply_category: str | None
+    region: str | None
+    valid_from: str
+    valid_to: str | None
+    is_active: bool
+    is_system: bool
+    description: str | None
+    components: list[GstTaxRateComponent]
+
+
+def _fraction_as_percent(value: str | float) -> str:
+    """
+    Show an API rate fraction as a percentage: "0.100000" → "10%", "0.087500" → "8.75%".
+
+    The raw fraction is easy to misread as a percentage (0.1%), so human output
+    converts it. A value that isn't a number is shown as given.
+    """
+    try:
+        percent = (Decimal(str(value)) * 100).normalize()
+    except InvalidOperation:
+        return str(value)
+    if not percent.is_finite():
+        return str(value)
+    return f"{percent:f}%"
+
+
+def _gst_place(r: GstTaxRate) -> str:
+    """Country, plus the province or state when the rate is regional (e.g. "CA (ON)")."""
+    return r["country_code"] + (f" ({r['region']})" if r["region"] else "")
+
+
+def _gst_tax_rate_list(items: list[GstTaxRate]) -> None:
+    table = Table(title="GST Tax Rates", show_lines=False)
+    table.add_column("ID", style="dim", justify="right")
+    table.add_column("Country")
+    table.add_column("Name", min_width=20, style="bold")
+    table.add_column("Treatment")
+    table.add_column("Rate", justify="right")
+    table.add_column("Active")
+
+    for r in items:
+        table.add_row(
+            str(r["id"]),
+            _gst_place(r),
+            r["name"],
+            r["tax_treatment"],
+            _fraction_as_percent(r["rate"]),
+            "yes" if r["is_active"] else "no",
+        )
+
+    console.print(table)
+
+
+def _gst_tax_rate_detail(r: GstTaxRate) -> None:
+    header = Text()
+    header.append("GST TAX RATE", style="bold")
+    header.append(f"  {r['name']}", style="bold cyan")
+    console.print(Panel(header, expand=False))
+
+    details = Table.grid(padding=(0, 2))
+    details.add_column(style="dim", min_width=16)
+    details.add_column()
+    details.add_row("ID:", str(r["id"]))
+    details.add_row("Country:", _gst_place(r))
+    details.add_row("Rate:", _fraction_as_percent(r["rate"]))
+    details.add_row("Treatment:", r["tax_treatment"])
+    if r["supply_category"]:
+        details.add_row("Supply:", r["supply_category"])
+    details.add_row("Valid:", f"{r['valid_from']} to {r['valid_to'] or 'open-ended'}")
+    details.add_row("Active:", "yes" if r["is_active"] else "no")
+    details.add_row("System rate:", "yes" if r["is_system"] else "no")
+    if r["description"]:
+        details.add_row("Description:", r["description"])
+    console.print(details)
+
+    # Split rates (CGST + SGST, GST + PST) apply as parts; show how the total breaks down.
+    if r["components"]:
+        parts = Table(title="Components", show_lines=False)
+        parts.add_column("Type", style="bold")
+        parts.add_column("Rate", justify="right")
+        parts.add_column("Region")
+        for c in sorted(r["components"], key=lambda c: c["position"]):
+            parts.add_row(c["component_type"], _fraction_as_percent(c["rate"]), c["region"] or "-")
+        console.print(parts)
+
+
+_register("gst-tax-rate", _gst_tax_rate_list, _gst_tax_rate_detail)
+
+
+# ── Statistical journal ──────────────────────────────────────────────
+
+
+def _statistical_journal_list(items):
+    table = Table(title="Statistical Journals", show_lines=False)
+    table.add_column("#", style="dim", justify="right")
+    table.add_column("Date")
+    table.add_column("Period")
+    table.add_column("Account")
+    table.add_column("Status")
+    table.add_column("Memo", min_width=20)
+
+    for r in items:
+        table.add_row(
+            _fmt_id(r.get("number"), "statistical-journal"),
+            str(r.get("date", "-")),
+            str(r.get("period", "-")),
+            str(r.get("account_number") or "-"),
+            _status_badge(r.get("record_status", "")),
+            (r.get("memo") or "-")[:40],
+        )
+
+    console.print(table)
+
+
+def _statistical_journal_detail(r):
+    header = Text()
+    header.append("STATISTICAL JOURNAL", style="bold")
+    header.append(f"  {_fmt_id(r.get('number'), 'statistical-journal')}", style="bold cyan")
+    console.print(Panel(header, expand=False))
+
+    details = Table.grid(padding=(0, 2))
+    details.add_column(style="dim", min_width=16)
+    details.add_column()
+    details.add_row("Number:", _fmt_id(r.get("number"), "statistical-journal"))
+    details.add_row("Date:", str(r.get("date", "-")))
+    details.add_row("Period:", str(r.get("period", "-")))
+    details.add_row("Status:", _status_badge(r.get("record_status", "")))
+    details.add_row("Account:", f"{r.get('account_number', '-')} {r.get('account_name', '')}".strip())
+    details.add_row("Memo:", r.get("memo", "-"))
+    console.print(details)
+
+
+_register("statistical-journal", _statistical_journal_list, _statistical_journal_detail)
+
+
+# ── Export jobs (destination data refresh) ───────────────────────────
+
+
+def _export_job_status_style(status: str | None) -> str:
+    return {
+        "pending": "yellow",
+        "running": "cyan",
+        "completed": "green",
+        "failed": "red",
+    }.get(status or "", "white")
+
+
+def _export_job_list(items: list[dict]) -> None:
+    table = Table(title="Export Jobs", show_header=True, header_style="bold")
+    table.add_column("ID", style="cyan")
+    table.add_column("Status")
+    table.add_column("Integration")
+    table.add_column("Created")
+    table.add_column("Started")
+    table.add_column("Completed")
+    for item in items:
+        status = item.get("status") or "-"
+        table.add_row(
+            str(item.get("id", "-")),
+            Text(str(status), style=_export_job_status_style(status if isinstance(status, str) else None)),
+            str(item.get("integration_id") or "-"),
+            str(item.get("created_at") or "-")[:19],
+            str(item.get("started_at") or "-")[:19],
+            str(item.get("completed_at") or "-")[:19],
+        )
+    console.print(table)
+
+
+def _export_job_detail(r: dict) -> None:
+    status = r.get("status") or "-"
+    header = Text()
+    header.append("Export Job ", style="bold")
+    header.append(str(r.get("id", "-")), style="bold cyan")
+    header.append("  ")
+    header.append(str(status), style=_export_job_status_style(status if isinstance(status, str) else None))
+    console.print(Panel(header, expand=False))
+
+    details = Table(show_header=False, box=None, padding=(0, 1))
+    details.add_column(style="dim", min_width=16)
+    details.add_column()
+    details.add_row("Integration:", str(r.get("integration_id") or "-"))
+    details.add_row("Created:", str(r.get("created_at") or "-"))
+    details.add_row("Started:", str(r.get("started_at") or "-"))
+    details.add_row("Completed:", str(r.get("completed_at") or "-"))
+    if r.get("error"):
+        details.add_row("Error:", Text(str(r["error"]), style="red"))
+    console.print(details)
+
+
+_register("export-job", _export_job_list, _export_job_detail)
 
 
 # ── Recurring records (use generic transaction pattern) ──────────────

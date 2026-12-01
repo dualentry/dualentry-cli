@@ -76,6 +76,16 @@ def test_list_passes_quote_filters():
     assert "QT-45" in result.output
 
 
+def test_truncated_all_resume_hint_repeats_quote_filters():
+    client = MagicMock()
+    client.paginate.return_value = {"items": [QUOTE], "count": 250000, "next_offset": 100000}
+
+    result = _invoke(["quotes", "list", "--all", "--approval-status", "approved", "--valid-from", "2026-01-01", "--ordering", "-amount"], client)
+
+    assert result.exit_code == 0, result.output
+    assert result.output.splitlines()[-1].strip() == "dualentry quotes list --all --offset 100000 --approval-status approved --valid-from 2026-01-01 --ordering -amount"
+
+
 def test_get_by_number_shows_totals_and_signing_order():
     client = MagicMock()
     client.get.return_value = QUOTE
