@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- `auth login` signs in through the DualEntry OAuth server (PKCE, a `127.0.0.1` loopback redirect) and keeps the access and refresh tokens in the system keychain. The CLI sends them as `Authorization: Bearer`, refreshes the access token before it expires, and refreshes once more when the API answers 401. `X_API_KEY` from the environment still takes precedence, for CI
+- `auth logout` revokes the login on the server, not only on this machine, and exits with 1 when the server does not confirm the revocation
+- The first OAuth login ends the API key that an older `auth login` stored. Logins stored by older versions keep working until then
 - Add `gst-tax-rates` commands (`list`, `get`) to look up the `gst_tax_rate_id` for line items, filterable by `--country`, `--treatment`, `--active/--inactive`, and `--updated-after/--updated-before`. Rates show as percentages, with the component split for rates such as CGST + SGST
 - Add `webhooks` commands (`topics`, `list`, `get`, `create`, `update`, `delete`, `deliveries`) to manage webhooks and read their delivery history. `create` shows the signing secret once, and warns when a webhook has no topics
 - Add `classifications-lines list` to list classification values across all classifications, filterable by `--classification`, `--id`, `--name`, and `--active/--inactive`

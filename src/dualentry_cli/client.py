@@ -79,18 +79,18 @@ class APIError(Exception):
 
 
 class DualEntryClient:
-    def __init__(self, api_url: str, *, api_key: str, retry: bool = False):
+    def __init__(self, api_url: str, *, api_key: str | None = None, auth: httpx.Auth | None = None, retry: bool = False):
+        """Authenticate with an API key (`X-API-KEY`) or with `auth`, such as the OAuth bearer of `auth login`."""
+        if (api_key is None) == (auth is None):
+            msg = "Pass exactly one of api_key and auth"
+            raise ValueError(msg)
         self._api_url = api_url.rstrip("/")
         self._base_url = f"{self._api_url}/public/v2"
         self._retry = retry
-        self._client = httpx.Client(
-            base_url=self._base_url,
-            headers={
-                "X-API-KEY": api_key,
-                "User-Agent": USER_AGENT,
-            },
-            timeout=30.0,
-        )
+        headers = {"User-Agent": USER_AGENT}
+        if api_key is not None:
+            headers["X-API-KEY"] = api_key
+        self._client = httpx.Client(base_url=self._base_url, headers=headers, auth=auth, timeout=30.0)
 
     @classmethod
     def from_env(cls, api_url: str, *, retry: bool = False) -> DualEntryClient:
@@ -103,9 +103,9 @@ class DualEntryClient:
     def _handle_response(self, response: httpx.Response, *, sent_idempotency_key: bool = False) -> dict:
         status = response.status_code
         if status == 401:
-            raise APIError(401, "API key is invalid or expired. Run: dualentry auth login")
+            raise APIError(401, "Your credentials are invalid or expired. Run: dualentry auth login")
         if status == 403:
-            raise APIError(403, "API key authentication failed. Run: dualentry auth login")
+            raise APIError(403, _explain("Access denied. Run: dualentry auth login", _server_detail(response)))
         if status == 404:
             raise APIError(404, "Resource not found. Check the ID or number and try again.")
         if status == 422:
