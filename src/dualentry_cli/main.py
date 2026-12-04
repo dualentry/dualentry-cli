@@ -1,10 +1,12 @@
 """DualEntry CLI entry point."""
 
+import contextlib
 import os
 
+import httpx
 import typer
 
-from dualentry_cli.auth import clear_credentials, load_api_key, run_login_flow, store_api_key
+from dualentry_cli.auth import OAuthBearerAuth, clear_credentials, load_api_key, load_tokens, revoke_tokens, run_login_flow, store_tokens
 from dualentry_cli.cli import HelpfulGroup
 from dualentry_cli.commands import make_resource_app
 from dualentry_cli.commands.accounts import app as accounts_app
@@ -180,18 +182,35 @@ def login(api_url: str = typer.Option(None, "--api-url", help="API base URL over
     """Log in to DualEntry via browser."""
     config = Config()
     url = api_url or config.api_url
-    result = run_login_flow(api_url=url)
-    store_api_key(result["api_key"])
-    config.organization_id = result["organization_id"]
-    config.user_email = result["user_email"]
+    tokens = run_login_flow(api_url=url)
+    # End an older login: the server ends an older API key with this login, and an older OAuth login here.
+    previous = load_tokens()
+    if previous is not None:
+        with contextlib.suppress(httpx.HTTPError, RuntimeError):
+            revoke_tokens(previous)
+    clear_credentials()
+    store_tokens(tokens)
+    # The token response names no user or organization, so keep none from an older login.
+    config.organization_id = None
+    config.user_email = None
     config.save()
-    typer.echo(f"Logged in as {result['user_email']} (org {result['organization_id']}).")
+    typer.echo(f"Logged in to {url}.")
 
 
 @auth_app.command()
 def logout():
-    """Log out and clear stored credentials."""
+    """Log out: revoke the login on the server and clear stored credentials."""
+    tokens = load_tokens()
+    revoke_error = None
+    if tokens is not None:
+        try:
+            revoke_tokens(tokens)
+        except (httpx.HTTPError, RuntimeError) as exc:
+            revoke_error = exc
     clear_credentials()
+    if revoke_error is not None:
+        typer.echo(f"Removed the local credentials, but the server did not revoke the login: {revoke_error}", err=True)
+        raise typer.Exit(code=1)
     typer.echo("Logged out.")
 
 
@@ -202,8 +221,9 @@ def status():
     if env_key:
         typer.echo("Authenticated via X_API_KEY environment variable")
         return
-    api_key = load_api_key()
-    if not api_key:
+    tokens = load_tokens()
+    api_key = None if tokens else load_api_key()
+    if not tokens and not api_key:
         typer.echo("Not logged in. Run: dualentry auth login")
         raise typer.Exit(code=1)
     config = Config()
@@ -212,7 +232,10 @@ def status():
         typer.echo(f"User: {config.user_email}")
     if config.organization_id:
         typer.echo(f"Organization: {config.organization_id}")
-    typer.echo("Authenticated via API key")
+    if tokens:
+        typer.echo("Authenticated via OAuth (the access token refreshes automatically)")
+    else:
+        typer.echo("Authenticated via API key. Run: dualentry auth login to switch to OAuth")
 
 
 @config_app.command("show")
@@ -244,8 +267,14 @@ def get_client():
     from dualentry_cli.client import DualEntryClient
 
     config = Config()
+    # X_API_KEY from the environment comes first, for CI and scripts.
     env_key = os.environ.get("X_API_KEY")
-    api_key = env_key or load_api_key()
+    if env_key:
+        return DualEntryClient(api_url=config.api_url, api_key=env_key, retry=_retry_enabled)
+    tokens = load_tokens()
+    if tokens:
+        return DualEntryClient(api_url=config.api_url, auth=OAuthBearerAuth(tokens, on_refresh=store_tokens), retry=_retry_enabled)
+    api_key = load_api_key()
     if not api_key:
         typer.echo("Not logged in. Run: dualentry auth login")
         raise typer.Exit(code=1)
