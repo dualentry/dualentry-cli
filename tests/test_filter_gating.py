@@ -11,7 +11,9 @@ from dualentry_cli.main import app
 
 runner = CliRunner()
 
-TXN = {"search", "status", "start-date", "end-date", "company"}
+UPDATED = {"updated-after", "updated-before"}
+SYNC = {"ordering"} | UPDATED
+TXN = {"search", "status", "start-date", "end-date", "company"} | SYNC
 TXN_CUSTOMER = TXN | {"customer"}
 TXN_VENDOR = TXN | {"vendor"}
 TXN_ALL_PARTIES = TXN | {"customer", "vendor"}
@@ -36,28 +38,28 @@ EXPECTED_FILTERS = {
     "direct-expenses": TXN_VENDOR,
     "journal-entries": TXN_ALL_PARTIES | {"adjusting-entry"},
     "bank-transfers": TXN,
-    "fixed-assets": {"search", "status", "company", "customer", "vendor"},
-    "depreciation-books": set(),
-    "customers": {"search", "status", "company"},
+    "fixed-assets": {"search", "status", "company", "customer", "vendor"} | SYNC,
+    "depreciation-books": UPDATED,
+    "customers": {"search", "status", "company"} | SYNC,
     "vendors": TXN,
-    "items": {"search", "status"},
-    "companies": {"search"},
-    "classifications": {"search"},
-    "custom-fields": {"search"},
-    "product-tax-codes": {"search"},
+    "items": {"search", "status"} | SYNC,
+    "companies": {"search"} | SYNC,
+    "classifications": {"search"} | SYNC,
+    "custom-fields": {"search"} | SYNC,
+    "product-tax-codes": {"search"} | SYNC,
     "vat-rates": set(),
-    "recurring/invoices": {"search", "company"},
-    "recurring/bills": {"search", "company"},
-    "recurring/journal-entries": {"search", "company"},
+    "recurring/invoices": {"search", "company"} | SYNC,
+    "recurring/bills": {"search", "company"} | SYNC,
+    "recurring/journal-entries": {"search", "company"} | SYNC,
     "contracts": TXN_CUSTOMER,
-    "budgets": {"search", "status", "company"},
-    "workflows": {"search", "company"},
+    "budgets": {"search", "status", "company", "ordering"},
+    "workflows": {"search", "company", "ordering"},
     "intercompany-journal-entries": TXN,
-    "paper-checks": TXN_ALL_PARTIES,
+    "paper-checks": TXN_ALL_PARTIES - UPDATED,
     "inbox": {"search"},
 }
 
-FILTER_FLAGS = {"search", "status", "start-date", "end-date", "company", "customer", "vendor", "adjusting-entry"}
+FILTER_FLAGS = {"search", "status", "start-date", "end-date", "company", "customer", "vendor", "adjusting-entry", "ordering", "updated-after", "updated-before"}
 
 
 def _plain(text: str) -> str:
@@ -103,6 +105,11 @@ class TestUnsupportedFlagsRejected:
             ("classifications", "--status"),
             ("workflows", "--end-date"),
             ("inbox", "--status"),
+            ("vat-rates", "--ordering"),
+            ("vat-rates", "--updated-after"),
+            ("budgets", "--updated-after"),
+            ("paper-checks", "--updated-before"),
+            ("depreciation-books", "--ordering"),
         ],
     )
     def test_exits_non_zero_naming_flag_and_resource(self, path, flag, mock_get_client):
@@ -223,3 +230,35 @@ class TestAdjustingEntryFilter:
 
         cmd = _resume_all_command("journal-entries", 100000, {"is_adjusting_entry": "true"})
         assert cmd == "dualentry journal-entries list --all --offset 100000 --adjusting-entry true"
+
+
+class TestSyncFilters:
+    def test_ordering_and_updated_range_are_sent(self, mock_get_client):
+        result = runner.invoke(
+            app,
+            ["invoices", "list", "--ordering", "-updated_at", "--updated-after", "2026-10-01T00:00:00Z", "--updated-before", "2026-11-01T00:00:00+02:00"],
+        )
+        assert result.exit_code == 0, result.output
+        mock_get_client.get.assert_called_once_with(
+            "/invoices/",
+            params={"ordering": "-updated_at", "updated_after": "2026-10-01T00:00:00Z", "updated_before": "2026-11-01T00:00:00+02:00", "limit": 20, "offset": 0},
+        )
+
+    @pytest.mark.parametrize("value", ["2026-10-01T00:00:00", "yesterday"])
+    def test_naive_or_malformed_timestamp_is_rejected(self, mock_get_client, value):
+        result = runner.invoke(app, ["bills", "list", "--updated-after", value])
+        assert result.exit_code != 0
+        mock_get_client.get.assert_not_called()
+
+    def test_accounts_accept_sync_filters(self, mock_get_client):
+        result = runner.invoke(app, ["accounts", "list", "--ordering", "number", "--updated-after", "2026-10-01T00:00:00Z"])
+        assert result.exit_code == 0, result.output
+        mock_get_client.get.assert_called_once_with("/accounts/", params={"ordering": "number", "updated_after": "2026-10-01T00:00:00Z", "limit": 20, "offset": 0})
+
+    def test_resume_hint_repeats_sync_filters(self, mock_get_client):
+        mock_get_client.paginate.return_value = {"items": [], "count": 200000, "next_offset": 100000}
+        result = runner.invoke(app, ["invoices", "list", "--all", "--ordering", "id", "--updated-after", "2026-10-01T00:00:00Z"])
+        assert result.exit_code == 0, result.output
+        output = _plain(result.output)
+        assert "--ordering id" in output
+        assert "--updated-after 2026-10-01T00:00:00Z" in output

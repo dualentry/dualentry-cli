@@ -12,6 +12,16 @@
 - Fix attachment uploads failing with "Idempotency-Key is only supported on JSON requests". Uploads are sent without the key and retried only after a 429, so a retry cannot attach files twice
 - `statistical-journals add-attachments` now checks the 10 MiB limit before uploading, rejects folders, and rejects prefixes other than `SJ-`
 - `journal-entries list --adjusting-entry true|false` returns only adjusting entries, or only regular ones
+- `list` commands accept `--ordering`, `--updated-after` and `--updated-before` wherever the API supports them, so incremental syncs can pin their sort order and fetch only records changed since the last run. Timestamps must include a timezone
+- Add `patch` to invoices, bills, customer payments, customer credits, customer prepayments, customer prepayment applications, vendor payments, customers, vendors, items, classifications, contracts and fixed assets. Unlike `update`, it changes only the fields in the file
+- Add `delete` to customers, vendors and classifications, and `delete` (archive) to items, fixed assets and paper checks
+- Add `accounts create`
+- Add `contracts usage list|upsert` and `contracts change-orders list|get|create|update`
+- Add `workflows execution-states list|get|actions`, `workflows actions`, `workflows roles` and `workflows versions`
+- Add `paper-checks print-now`, `print-later` and `print-batch`; `--pdf FILE` saves the printed checks
+- Add `inbox transactions list|get` and `inbox records list|get`
+- Add `fixed-assets schedule` to show a fixed asset's depreciation schedule in one book
+- `intercompany-journal-entries validate --online` no longer reports "Company IDs not accessible" for companies past the first 100 in an organization
 - Validation errors name the API `error_code` when the API returns one, e.g. `adjusting_entry_permission_required`
 - Line-item tables label the quantity column Quantity
 - Update the CLI greeting logo to DualEntry

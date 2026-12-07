@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -16,11 +17,21 @@ def make_action_app(help: str) -> typer.Typer:
     return typer.Typer(help=help, no_args_is_help=True, cls=HelpfulGroup)
 
 
+def show(data: dict | list, *, resource: str, output: str) -> None:
+    """Print a response; a bare JSON list prints as-is for json and as a table for human."""
+    if not isinstance(data, list):
+        format_output(data, resource=resource, fmt=output)
+    elif output == "json":
+        print(json.dumps(data, indent=2))
+    else:
+        format_output({"items": data, "count": len(data)}, resource=resource, fmt=output)
+
+
 def run_get(path: str, *, resource: str, output: str, params: dict | None = None) -> None:
     from dualentry_cli.main import get_client
 
     data = get_client().get(path, params=params)
-    format_output(data, resource=resource, fmt=output)
+    show(data, resource=resource, output=output)
 
 
 def run_list(
@@ -53,11 +64,18 @@ def run_post(path: str, *, resource: str, output: str, body: dict | None = None)
     from dualentry_cli.main import get_client
 
     data = get_client().post(path, json=body)
-    format_output(data, resource=resource, fmt=output)
+    show(data, resource=resource, output=output)
+
+
+def run_put(path: str, *, resource: str, output: str, body: dict | None = None) -> None:
+    from dualentry_cli.main import get_client
+
+    data = get_client().put(path, json=body)
+    show(data, resource=resource, output=output)
 
 
 def load_json_file(file: Path) -> dict:
     return _load_json_file(file)
 
 
-__all__ = ["Format", "load_json_file", "make_action_app", "run_get", "run_list", "run_post"]
+__all__ = ["Format", "load_json_file", "make_action_app", "run_get", "run_list", "run_post", "run_put", "show"]

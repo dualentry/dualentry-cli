@@ -27,9 +27,13 @@ def test_stale_command_is_not_registered(resource: str, command: str):
     assert command not in _commands(resource), f"'dualentry {resource} {command}' has no v2 route and must not be registered"
 
 
-@pytest.mark.parametrize("resource", ["companies", "budgets", "depreciation-books", "paper-checks"])
+@pytest.mark.parametrize("resource", ["companies", "budgets", "depreciation-books"])
 def test_read_only_resource_keeps_its_read_commands(resource: str):
     assert _commands(resource) == {"list", "get"}
+
+
+def test_paper_checks_offers_its_print_actions():
+    assert _commands("paper-checks") == {"list", "get", "delete", "print-now", "print-later", "print-batch"}
 
 
 def test_vat_rates_is_read_only():

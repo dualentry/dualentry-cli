@@ -123,6 +123,13 @@ dualentry webhooks update 3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b --active
 Most resources support `list`, `get`, `create`, and `update`; some (e.g. Bank Connections, Bank Match) expose a different verb set — see `--help`.
 Export jobs support `create`, `list`, `get`, and `wait` (poll until finished).
 Transactions that accept files support `add-attachments` (see `dualentry <resource> --help`); invoices also support `replace-attachments`.
+Where the API allows partial updates, `patch` changes only the fields in the file, while `update` replaces the record.
+
+For incremental syncs, list commands take `--ordering` and `--updated-after` / `--updated-before` where the API supports them:
+
+```bash
+dualentry invoices list --all --ordering updated_at --updated-after 2026-11-01T00:00:00Z --format json
+```
 
 ## Output Formats
 
