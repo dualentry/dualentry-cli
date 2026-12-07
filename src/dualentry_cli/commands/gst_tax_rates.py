@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime
 from enum import StrEnum
 
 import typer
 
 from dualentry_cli.cli import HelpfulGroup
-from dualentry_cli.commands import AllPages, Format, Limit, Offset, ResumeFlag
+from dualentry_cli.commands import AllPages, Format, Limit, Offset, ResumeFlag, _aware_timestamp
 from dualentry_cli.commands.actions import run_get, run_list
 
 app = typer.Typer(help="Look up GST tax rates (AU, NZ, SG, IN, CA GST and MY SST)", no_args_is_help=True, cls=HelpfulGroup)
@@ -40,19 +39,6 @@ class GstTreatment(StrEnum):
     REVERSE_CHARGE = "REVERSE_CHARGE"
     SELF_ASSESSED = "SELF_ASSESSED"
     OUT_OF_SCOPE = "OUT_OF_SCOPE"
-
-
-def _aware_timestamp(value: str | None) -> str | None:
-    """Reject naive or malformed `--updated-*` values before the API sees them."""
-    if value is None:
-        return None
-    try:
-        moment = datetime.fromisoformat(value)
-    except ValueError as e:
-        raise typer.BadParameter(f"expected an ISO 8601 timestamp such as 2026-10-01T00:00:00Z, got {value!r}") from e
-    if moment.tzinfo is None:
-        raise typer.BadParameter(f"{value!r} has no timezone; add Z or an offset such as +10:00")
-    return value
 
 
 @app.command("list")

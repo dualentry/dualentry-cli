@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import shlex
 from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -25,6 +26,9 @@ FILTER_OPTIONS = {
     "customer": ("--customer",),
     "vendor": ("--vendor",),
     "adjusting_entry": ("--adjusting-entry",),
+    "ordering": ("--ordering",),
+    "updated_after": ("--updated-after",),
+    "updated_before": ("--updated-before",),
 }
 ALL_FILTERS = frozenset(FILTER_OPTIONS)
 
@@ -146,6 +150,24 @@ def _true_or_false(value: str | None) -> str | None:
     return normalized
 
 
+def _aware_timestamp(value: str | None) -> str | None:
+    """Reject naive or malformed `--updated-*` values before the API sees them."""
+    if value is None:
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError as e:
+        raise typer.BadParameter(f"expected an ISO 8601 timestamp such as 2026-10-01T00:00:00Z, got {value!r}") from e
+    if moment.tzinfo is None:
+        raise typer.BadParameter(f"{value!r} has no timezone; add Z or an offset such as +10:00")
+    return value
+
+
+Ordering = typer.Option(None, "--ordering", metavar="<field>", help="Sort by an API field; prefix with - for descending, e.g. -updated_at")
+UpdatedAfter = typer.Option(None, "--updated-after", callback=_aware_timestamp, metavar="<timestamp>", help="Updated at or after this ISO 8601 timestamp (with timezone)")
+UpdatedBefore = typer.Option(None, "--updated-before", callback=_aware_timestamp, metavar="<timestamp>", help="Updated at or before this ISO 8601 timestamp (with timezone)")
+
+
 def _build_filter_params(
     search: str | None = None,
     status: str | None = None,
@@ -184,6 +206,9 @@ _FILTER_CLI_FLAGS: dict[str, ResumeFlag] = {
     "customer_id": "--customer",
     "vendor_id": "--vendor",
     "is_adjusting_entry": "--adjusting-entry",
+    "ordering": "--ordering",
+    "updated_after": "--updated-after",
+    "updated_before": "--updated-before",
 }
 
 
@@ -420,7 +445,9 @@ def make_resource_app(
     has_get: bool = True,
     has_create: bool = True,
     has_update: bool = True,
+    has_patch: bool = False,
     has_delete: bool = False,
+    delete_archives: bool = False,
     has_number: bool = False,
     has_post: bool = False,
     has_attachments: bool = False,
@@ -439,6 +466,9 @@ def make_resource_app(
 
     `has_attachments` and `has_replace_attachments` mirror the v2 routes
     `POST /{number}/attachments/` and `POST /{number}/attachments/replace/`.
+
+    `has_patch` adds `patch` (PATCH /{id}/), which changes only the fields in the file.
+    `delete_archives` marks a DELETE route that archives the record instead of removing it.
     """
     import inspect
 
@@ -478,6 +508,9 @@ def make_resource_app(
             callback=_true_or_false,
             help="true: only adjusting entries; false: only regular ones. Omit for both.",
         ),
+        ordering: str | None = Ordering,
+        updated_after: str | None = UpdatedAfter,
+        updated_before: str | None = UpdatedBefore,
         output: str = Format,
     ):
         from dualentry_cli.main import get_client
@@ -500,6 +533,9 @@ def make_resource_app(
             customer_id=_supplied(customer),
             vendor_id=_supplied(vendor),
             is_adjusting_entry=_supplied(adjusting_entry),
+            ordering=_supplied(ordering),
+            updated_after=_supplied(updated_after),
+            updated_before=_supplied(updated_before),
         )
 
     list_cmd.__doc__ = f"List {name}."
@@ -611,19 +647,39 @@ def make_resource_app(
 
         update_cmd.__doc__ = f"Update a {resource}."
 
-    if has_delete:
+    id_help = "Record number (the # column)" if has_number else "Record ID"
 
-        @app.command("delete")
-        def delete_cmd(
-            record_id: str = typer.Argument(help="Record ID"),
+    if has_patch:
+
+        @app.command("patch")
+        def patch_cmd(
+            record_id: str = typer.Argument(help=id_help),
+            file: Path = typer.Option(..., "--file", "-f", help="JSON file with only the fields to change"),
+            output: str = Format,
         ):
             from dualentry_cli.main import get_client
 
-            client = get_client()
-            client.delete(f"/{path}/{record_id}/")
-            typer.echo(f"{resource.replace('-', ' ').title()} {record_id} deleted.")
+            payload = _load_json_file(file)
+            record = _strip_record_prefix(record_id) if has_number else record_id
+            data = get_client().patch(f"/{path}/{record}/", json=payload)
+            format_output(data, resource=resource, fmt=output)
 
-        delete_cmd.__doc__ = f"Delete a {resource}."
+        patch_cmd.__doc__ = f"Change some fields of a {resource}; fields left out of the file keep their values."
+
+    if has_delete:
+        done = "archived" if delete_archives else "deleted"
+
+        @app.command("delete")
+        def delete_cmd(
+            record_id: str = typer.Argument(help=id_help),
+        ):
+            from dualentry_cli.main import get_client
+
+            record = _strip_record_prefix(record_id) if has_number else record_id
+            get_client().delete(f"/{path}/{record}/")
+            typer.echo(f"{resource.replace('-', ' ').title()} {record_id} {done}.")
+
+        delete_cmd.__doc__ = f"{'Archive' if delete_archives else 'Delete'} a {resource}."
 
     if checks:
 
