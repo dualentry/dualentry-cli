@@ -140,3 +140,30 @@ class TestClassificationLineList:
         assert "Region" in out
         assert "yes" in out
         assert "no" in out
+
+
+class TestDisplayId:
+    def test_prefers_api_code(self):
+        from dualentry_cli.output import _display_id
+
+        assert _display_id({"internal_id": 135934, "code": "INV-2026-0042"}, "invoice") == "INV-2026-0042"
+
+    def test_falls_back_to_prefixed_internal_id(self):
+        from dualentry_cli.output import _display_id
+
+        assert _display_id({"internal_id": 135934, "code": None}, "invoice") == "IN-135934"
+        assert _display_id({"internal_id": 135934, "code": "  "}, "invoice") == "IN-135934"
+        assert _display_id({"internal_id": 135934}, "invoice") == "IN-135934"
+
+    def test_list_and_detail_show_code(self, capsys, monkeypatch):
+        from dualentry_cli import output
+        from dualentry_cli.output import format_output
+
+        monkeypatch.setattr(output.console, "width", 200)
+
+        record = {"internal_id": 7, "number": 7, "code": "JE-2026-0007", "date": "2026-01-15", "company_name": "Acme", "record_status": "posted", "items": []}
+        format_output({"items": [record], "count": 1}, resource="journal-entry")
+        format_output(record, resource="journal-entry")
+        out = capsys.readouterr().out
+        assert out.count("JE-2026-0007") == 2
+        assert "JE-7" not in out

@@ -55,6 +55,14 @@ def _fmt_id(record_id, resource: str = "") -> str:
     return str(record_id)
 
 
+def _display_id(record: dict, resource: str) -> str:
+    """Show the record's API `code` when the organization allocates one, else the prefixed internal ID."""
+    code = (record.get("code") or "").strip()
+    if code:
+        return code
+    return _fmt_id(record.get("internal_id"), resource)
+
+
 def format_output(data: dict, resource: str = "generic", fmt: str = "human") -> None:
     if fmt == "json":
         print(json.dumps(data, indent=2))
@@ -172,7 +180,7 @@ def _transaction_list(
     for r in items:
         currency = r.get("currency_iso_4217_code", "")
         row = [
-            _fmt_id(r.get("internal_id"), resource),
+            _display_id(r, resource),
             str(r.get("number", "")),
             r.get("date", "-"),
             r.get("company_name", "-"),
@@ -213,7 +221,7 @@ def _transaction_detail(
 
     header = Text()
     header.append(record_type.upper(), style="bold")
-    header.append(f"  {_fmt_id(record.get('internal_id'), resource)}", style="bold cyan")
+    header.append(f"  {_display_id(record, resource)}", style="bold cyan")
     status = record.get("record_status", "")
     if status:
         header.append(f"  {status.upper()}", style=_status_color(status))
@@ -548,7 +556,7 @@ def _journal_entry_detail(r):
 
     header = Text()
     header.append("JOURNAL ENTRY", style="bold")
-    header.append(f"  {_fmt_id(r.get('internal_id'), 'journal-entry')}", style="bold cyan")
+    header.append(f"  {_display_id(r, 'journal-entry')}", style="bold cyan")
     status = r.get("record_status", "")
     if status:
         header.append(f"  {status.upper()}", style=_status_color(status))
@@ -611,7 +619,7 @@ def _ije_list(items):
         memo = r.get("memo", "") or ""
         amount = sum(float(item.get("debit") or 0) for item in r.get("items", []))
         table.add_row(
-            _fmt_id(r.get("internal_id"), "intercompany-journal-entry"),
+            _display_id(r, "intercompany-journal-entry"),
             str(r.get("record_number", "")),
             r.get("date", "-"),
             company_names,
@@ -629,7 +637,7 @@ def _ije_detail(r):
 
     header = Text()
     header.append("INTERCOMPANY JOURNAL ENTRY", style="bold")
-    header.append(f"  {_fmt_id(r.get('internal_id'), 'intercompany-journal-entry')}", style="bold cyan")
+    header.append(f"  {_display_id(r, 'intercompany-journal-entry')}", style="bold cyan")
     status = r.get("record_status", "")
     if status:
         header.append(f"  {status.upper()}", style=_status_color(status))
@@ -704,7 +712,7 @@ def _bank_transfer_list(items):
         send_currency = r.get("credit_bank_account_currency", "")
         recv_currency = r.get("debit_bank_account_currency", "")
         table.add_row(
-            _fmt_id(r.get("internal_id"), "bank-transfer"),
+            _display_id(r, "bank-transfer"),
             r.get("date", "-"),
             r.get("company_name", "-"),
             r.get("credit_bank_account_name", "-"),
@@ -720,7 +728,7 @@ def _bank_transfer_list(items):
 def _bank_transfer_detail(r):
     header = Text()
     header.append("BANK TRANSFER", style="bold")
-    header.append(f"  {_fmt_id(r.get('internal_id'), 'bank-transfer')}", style="bold cyan")
+    header.append(f"  {_display_id(r, 'bank-transfer')}", style="bold cyan")
     status = r.get("record_status", "")
     if status:
         header.append(f"  {status.upper()}", style=_status_color(status))
@@ -759,7 +767,7 @@ def _fixed_asset_list(items):
 
     for r in items:
         table.add_row(
-            _fmt_id(r.get("internal_id"), "fixed-asset"),
+            _display_id(r, "fixed-asset"),
             r.get("name", "-"),
             r.get("company_name", "-"),
             r.get("purchase_date", "-"),

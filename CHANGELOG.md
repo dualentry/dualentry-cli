@@ -23,6 +23,7 @@
 - Add `fixed-assets schedule` to show a fixed asset's depreciation schedule in one book
 - `intercompany-journal-entries validate --online` no longer reports "Company IDs not accessible" for companies past the first 100 in an organization
 - Validation errors name the API `error_code` when the API returns one, e.g. `adjusting_entry_permission_required`
+- The ID column and record headers show the record code from the API (e.g. `INV-2026-0042`) when the organization numbers its records, matching the web app. Records without a code still show the prefixed ID (e.g. `IN-135934`)
 - Line-item tables label the quantity column Quantity
 - Update the CLI greeting logo to DualEntry
 - Add `export-jobs` commands (`create`, `list`, `get`, `wait`) for on-demand destination data refreshes via the public API
