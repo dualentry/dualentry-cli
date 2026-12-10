@@ -155,7 +155,7 @@ class TestCheckForUpdates:
 
 
 class TestFetchLatestVersion:
-    """The update check reads tags over HTTPS and starts no process."""
+    """The update check reads the latest release over HTTPS and starts no process."""
 
     @respx.mock
     def test_returns_latest_release(self):
