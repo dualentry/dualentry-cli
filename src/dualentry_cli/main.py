@@ -6,7 +6,7 @@ import typer
 
 from dualentry_cli.auth import clear_credentials, load_api_key, run_login_flow, store_api_key
 from dualentry_cli.cli import HelpfulGroup
-from dualentry_cli.commands import make_resource_app
+from dualentry_cli.commands import Action, ActionBody, make_resource_app
 from dualentry_cli.commands.accounts import app as accounts_app
 from dualentry_cli.commands.bank_connections import app as bank_connections_app
 from dualentry_cli.commands.bank_match import app as bank_match_app
@@ -52,6 +52,14 @@ app.add_typer(
         has_replace_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["invoices"],
         has_default_classifications=True,
+        has_lines=True,
+        has_pdf=True,
+        actions=(
+            Action(
+                "send",
+                "Email an invoice with its PDF attached. The file can set to_emails, cc_emails, bcc_emails, subject and message; omitted fields fall back to the customer email and the email templates.",
+            ),
+        ),
         filters=TXN_CUSTOMER,
     ),
     name="invoices",
@@ -66,6 +74,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["bills"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_VENDOR,
     ),
     name="bills",
@@ -82,6 +91,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["sales-orders"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_CUSTOMER,
     ),
     name="sales-orders",
@@ -96,6 +106,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["customer-payments"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_CUSTOMER,
     ),
     name="customer-payments",
@@ -110,6 +121,8 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["customer-credits"],
         has_default_classifications=True,
+        has_lines=True,
+        has_pdf=True,
         filters=TXN_CUSTOMER,
     ),
     name="customer-credits",
@@ -138,6 +151,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["customer-prepayment-applications"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_CUSTOMER,
     ),
     name="customer-prepayment-applications",
@@ -151,6 +165,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["customer-deposits"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_CUSTOMER,
     ),
     name="customer-deposits",
@@ -164,6 +179,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["customer-refunds"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_CUSTOMER,
     ),
     name="customer-refunds",
@@ -177,6 +193,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["cash-sales"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_CUSTOMER,
     ),
     name="cash-sales",
@@ -192,6 +209,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["purchase-orders"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_VENDOR,
     ),
     name="purchase-orders",
@@ -206,6 +224,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["vendor-payments"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_VENDOR,
     ),
     name="vendor-payments",
@@ -219,6 +238,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["vendor-credits"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_VENDOR,
     ),
     name="vendor-credits",
@@ -245,6 +265,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["vendor-prepayment-applications"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_VENDOR,
     ),
     name="vendor-prepayment-applications",
@@ -258,6 +279,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["vendor-refunds"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_VENDOR,
     ),
     name="vendor-refunds",
@@ -271,6 +293,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["direct-expenses"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_VENDOR,
     ),
     name="direct-expenses",
@@ -286,6 +309,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["journal-entries"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_ALL_PARTIES | {"adjusting_entry"},
     ),
     name="journal-entries",
@@ -350,7 +374,16 @@ app.add_typer(
     name="product-tax-codes",
 )
 app.add_typer(
-    make_resource_app("VAT rates", "vat-rate", "vat-rates", has_update=False, has_patch=True, extra_filters=ROUTE_TO_EXTRA_FILTERS["vat-rates"], filters=set()),
+    make_resource_app(
+        "VAT rates",
+        "vat-rate",
+        "vat-rates",
+        has_update=False,
+        has_patch=True,
+        extra_filters=ROUTE_TO_EXTRA_FILTERS["vat-rates"],
+        collection_actions=(Action("import", "Add the standard VAT rates of each VAT country that the organization does not have yet.", body=ActionBody.NONE),),
+        filters=set(),
+    ),
     name="vat-rates",
 )
 app.add_typer(gst_tax_rates_app, name="gst-tax-rates")  # Read-only, with country and treatment filters
@@ -365,6 +398,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["inventory-adjustments"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN,
     ),
     name="inventory-adjustments",
@@ -378,6 +412,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["inventory-fulfillments"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_CUSTOMER,
     ),
     name="inventory-fulfillments",
@@ -391,6 +426,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["inventory-receipts"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN_VENDOR,
     ),
     name="inventory-receipts",
@@ -404,6 +440,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["inventory-transfers"],
         has_default_classifications=True,
+        has_lines=True,
         filters=TXN,
     ),
     name="inventory-transfers",
@@ -427,6 +464,12 @@ app.add_typer(
         has_patch=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["quotes"],
         has_default_classifications=True,
+        actions=(
+            Action(
+                "send",
+                "Email an approved quote to its buyers. The file can set to_emails, cc_emails, bcc_emails, subject, message and attach_pdf; omitted fields fall back to the organization's quote email settings.",
+            ),
+        ),
         filters={"search", "status", "company", "customer"} | SYNC,
     ),
     name="quotes",
@@ -440,6 +483,7 @@ app.add_typer(
         has_attachments=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["ownership-recognitions"],
         has_default_classifications=True,
+        actions=(Action("reverse", "Reverse a posted ownership recognition that no receipt or bill used. The file can set a reason."),),
         filters=TXN_VENDOR,
     ),
     name="ownership-recognitions",
@@ -479,6 +523,7 @@ app.add_typer(
         has_delete=True,
         delete_archives=True,
         extra_filters=ROUTE_TO_EXTRA_FILTERS["amortizable-assets"],
+        actions=(Action("terminate", "Stop the amortization schedule of a posted asset. The file can set terminate_from (YYYY-MM-DD); omit it to stop from today."),),
         filters={"search", "status", "start_date", "end_date", "company", "customer", "vendor", "ordering"},
     ),
     name="amortizable-assets",
@@ -504,6 +549,7 @@ app.add_typer(
         "allocation-schedule",
         "allocation-schedules",
         extra_filters=ROUTE_TO_EXTRA_FILTERS["allocation-schedules"],
+        actions=(Action("run", "Post the allocation journal for one period. The file sets period_start_date and period_end_date (YYYY-MM-DD).", body=ActionBody.REQUIRED),),
         filters={"search", "company", "ordering"},
     ),
     name="allocation-schedules",
@@ -588,7 +634,23 @@ app.add_typer(
 )
 app.add_typer(
     make_resource_app(
-        "currencies", "currency", "currencies", has_get=False, has_create=False, has_update=False, extra_filters=ROUTE_TO_EXTRA_FILTERS["currencies"], filters={"search"}
+        "currencies",
+        "currency",
+        "currencies",
+        has_get=False,
+        has_create=False,
+        has_update=False,
+        extra_filters=ROUTE_TO_EXTRA_FILTERS["currencies"],
+        actions=(
+            Action(
+                "toggle",
+                "Turn a transaction currency on when it is off, or off when it is on, for every company.",
+                method="PUT",
+                body=ActionBody.NONE,
+                key_help="Currency code, e.g. EUR",
+            ),
+        ),
+        filters={"search"},
     ),
     name="currencies",
 )

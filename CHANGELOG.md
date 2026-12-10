@@ -7,6 +7,10 @@
 - Add `workflows approvers list|get`
 - Add `vat-rates create` and `vat-rates patch`
 - Add `add-attachments` to customer credits, customer payments, vendor credits, vendor prepayments and vendor prepayment applications
+- Add `lines <number>` to the 21 transaction types whose API lists the lines of one record, such as `invoices lines 318 --all`
+- Add `invoices pdf` and `customer-credits pdf`, which save the record PDF to the file that `--output` names
+- Add `invoices send`, `quotes send`, `amortizable-assets terminate`, `ownership-recognitions reverse` and `allocation-schedules run`. `--file` holds the request body; `allocation-schedules run` requires it, and the others send `{}` without it
+- Add `currencies toggle <code>`, which turns a transaction currency on or off, and `vat-rates import`, which adds the standard VAT rates that the organization does not have yet
 - Resources that have their own status filter next to the record status name it: `amortizable-assets list --asset-status`, `ownership-recognitions list --recognition-status` and `projects list --project-status`
 - `list` commands accept every filter the API offers for them, for example `invoices list --transaction-currency USD --payment-status paid`, `vendors list --is-1099-eligible true` and `accounts list --company 3`. ID filters take comma-separated values, other list filters repeat the flag, and true/false filters take `true` or `false`. Run `<command> list --help` to see the filters of a resource
 - `fixed-assets list --asset-status` filters by asset status (for example `disposed`); `--status` still filters by record status

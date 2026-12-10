@@ -53,9 +53,9 @@ def test_paper_checks_offers_its_print_actions():
 @pytest.mark.parametrize(
     ("resource", "commands"),
     [
-        ("vat-rates", {"list", "get", "create", "patch"}),
+        ("vat-rates", {"list", "get", "create", "patch", "import"}),
         ("nexuses", {"list", "get", "create", "patch"}),
-        ("currencies", {"list"}),
+        ("currencies", {"list", "toggle"}),
         ("exchange-rates", {"list"}),
         ("period-locks", {"list"}),
         ("amortizations", {"list", "get", "get-number", "get-id", "delete"}),

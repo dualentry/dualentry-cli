@@ -100,7 +100,7 @@ class DualEntryClient:
             raise ValueError(msg)
         return cls(api_url=api_url, api_key=api_key, retry=retry)
 
-    def _handle_response(self, response: httpx.Response, *, sent_idempotency_key: bool = False) -> dict:
+    def _handle_response(self, response: httpx.Response, *, sent_idempotency_key: bool = False, raw: bool = False) -> dict | bytes:
         status = response.status_code
         if status == 401:
             raise APIError(401, "API key is invalid or expired. Run: dualentry auth login")
@@ -159,9 +159,9 @@ class DualEntryClient:
                         messages.append(f"{field}: {msgs}")
                 raise APIError(status, "; ".join(messages) if messages else str(detail))
             raise APIError(status, str(errors))
-        return response.json()
+        return response.content if raw else response.json()
 
-    def _request(self, method: str, path: str, **kwargs) -> dict:
+    def _request(self, method: str, path: str, *, raw: bool = False, **kwargs) -> dict | bytes:
         method = method.upper()
         # Multipart POST cannot send Idempotency-Key; only retry 429, not 5xx/network.
         unkeyed_write = method in _IDEMPOTENCY_METHODS and "files" in kwargs
@@ -174,7 +174,7 @@ class DualEntryClient:
 
         if not self._retry:
             response = self._client.request(method, path, **kwargs)
-            return self._handle_response(response, sent_idempotency_key=keyed)
+            return self._handle_response(response, sent_idempotency_key=keyed, raw=raw)
 
         for attempt, backoff in enumerate(_RETRY_DELAYS):
             retry_after = None
@@ -182,10 +182,10 @@ class DualEntryClient:
                 response = self._client.request(method, path, **kwargs)
                 retryable = response.status_code == 429 if unkeyed_write else _is_retryable(response)
                 if not retryable:
-                    return self._handle_response(response, sent_idempotency_key=keyed)
+                    return self._handle_response(response, sent_idempotency_key=keyed, raw=raw)
                 retry_after = _retry_after_seconds(response)
                 if retry_after is not None and retry_after > _MAX_RETRY_AFTER:
-                    return self._handle_response(response, sent_idempotency_key=keyed)
+                    return self._handle_response(response, sent_idempotency_key=keyed, raw=raw)
             except _RETRYABLE_EXCEPTIONS:
                 if unkeyed_write:
                     raise
@@ -195,10 +195,14 @@ class DualEntryClient:
             time.sleep(delay)
 
         response = self._client.request(method, path, **kwargs)
-        return self._handle_response(response, sent_idempotency_key=keyed)
+        return self._handle_response(response, sent_idempotency_key=keyed, raw=raw)
 
     def get(self, path: str, params: dict[str, Any] | None = None) -> dict:
         return self._request("GET", path, params=params)
+
+    def get_bytes(self, path: str) -> bytes:
+        """GET a file, such as a PDF, and return its bytes."""
+        return self._request("GET", path, raw=True)
 
     def paginate(
         self,

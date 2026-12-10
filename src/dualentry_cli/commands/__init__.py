@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, NamedTuple
+from typing import TYPE_CHECKING, Annotated, Literal, NamedTuple, assert_never
 
 import typer
 
@@ -618,6 +618,136 @@ def _add_attachment_commands(app: typer.Typer, path: str, resource: str, *, repl
             _upload_attachments(path, resource, number, file, output, replace=True)
 
 
+def run_lines(path: str, number: str, *, resource: str, limit: int, offset: int, all_pages: bool, output: str) -> None:
+    """List the lines of one record from `GET /{path}/{number}/lines/`."""
+    from dualentry_cli.main import get_client
+
+    stripped = _strip_record_prefix(number)
+    route = f"/{path}/{stripped}/lines/"
+    client = get_client()
+    if not all_pages:
+        format_output(client.get(route, params={"limit": limit, "offset": offset}), resource=f"{resource}-line", fmt=output)
+        return
+    data = client.paginate(route, start_offset=offset)
+    next_offset = data.pop("next_offset", None)
+    format_output(data, resource=f"{resource}-line", fmt=output)
+    if next_offset is not None:
+        _warn_all_truncated(
+            route,
+            fetched_through=next_offset,
+            total=data["count"],
+            next_offset=next_offset,
+            filters={},
+            resume=shlex.join(["dualentry", *path.split("/"), "lines", stripped, "--all", "--offset", str(next_offset)]),
+        )
+
+
+def add_lines_command(app: typer.Typer, path: str, resource: str) -> None:
+    """Add `lines <number>`, which pages through the lines of one record."""
+
+    @app.command("lines")
+    def lines_cmd(
+        number: str = typer.Argument(help="Record number (the # column)"),
+        limit: int = Limit,
+        offset: int = Offset,
+        all_pages: bool = AllPages,
+        output: str = Format,
+    ) -> None:
+        run_lines(path, number, resource=resource, limit=limit, offset=offset, all_pages=all_pages, output=output)
+
+    lines_cmd.__doc__ = f"List the lines of one {resource} record, page by page."
+
+
+def _add_pdf_command(app: typer.Typer, path: str, resource: str) -> None:
+    @app.command("pdf")
+    def pdf_cmd(
+        number: str = typer.Argument(help="Record number (the # column)"),
+        output_file: Path = typer.Option(..., "--output", "-o", dir_okay=False, writable=True, help="PDF file to write"),
+    ) -> None:
+        from dualentry_cli.main import get_client
+
+        content = get_client().get_bytes(f"/{path}/{_strip_record_prefix(number)}/pdf/")
+        output_file.write_bytes(content)
+        typer.secho(f"PDF written to {output_file}", fg=typer.colors.GREEN, err=True)
+
+    pdf_cmd.__doc__ = f"Download the PDF of one {resource} record."
+
+
+class ActionBody(Enum):
+    NONE = "none"
+    OPTIONAL = "optional"
+    REQUIRED = "required"
+
+
+@dataclass(frozen=True)
+class Action:
+    """A route that acts on one record (`/{key}/<name>/`) or on the collection (`/<name>/`)."""
+
+    name: str
+    help: str
+    method: Literal["POST", "PUT"] = "POST"
+    body: ActionBody = ActionBody.OPTIONAL
+    key_help: str | None = None
+
+
+def _send_action(route: str, action: Action, body: dict | None) -> dict:
+    from dualentry_cli.main import get_client
+
+    client = get_client()
+    if action.method == "PUT":
+        return client.put(route, json=body)
+    return client.post(route, json=body)
+
+
+def _add_record_action(app: typer.Typer, path: str, resource: str, action: Action, *, has_number: bool) -> None:
+    key_help = action.key_help or ("Record number (the # column)" if has_number else "Record ID")
+
+    def route(key: str) -> str:
+        return f"/{path}/{_strip_record_prefix(key) if has_number else key}/{action.name}/"
+
+    if action.body is ActionBody.NONE:
+
+        def action_cmd(key: str = typer.Argument(help=key_help), output: str = Format) -> None:
+            format_output(_send_action(route(key), action, None), resource=resource, fmt=output)
+
+    elif action.body is ActionBody.OPTIONAL:
+
+        def action_cmd(
+            key: str = typer.Argument(help=key_help),
+            file: Path | None = typer.Option(None, "--file", "-f", help="JSON file with the request body; omit to send {}"),
+            output: str = Format,
+        ) -> None:
+            body = _load_json_file(file) if file is not None else {}
+            format_output(_send_action(route(key), action, body), resource=resource, fmt=output)
+
+    elif action.body is ActionBody.REQUIRED:
+
+        def action_cmd(
+            key: str = typer.Argument(help=key_help),
+            file: Path = typer.Option(..., "--file", "-f", help="JSON file with the request body"),
+            output: str = Format,
+        ) -> None:
+            format_output(_send_action(route(key), action, _load_json_file(file)), resource=resource, fmt=output)
+
+    else:
+        assert_never(action.body)
+
+    action_cmd.__doc__ = action.help
+    app.command(action.name)(action_cmd)
+
+
+def _add_collection_action(app: typer.Typer, path: str, resource: str, action: Action) -> None:
+    if action.body is not ActionBody.NONE:
+        msg = f"{path} {action.name}: a collection action takes no body"
+        raise ValueError(msg)
+
+    def action_cmd(output: str = Format) -> None:
+        format_output(_send_action(f"/{path}/{action.name}/", action, None), resource=resource, fmt=output)
+
+    action_cmd.__doc__ = action.help
+    app.command(action.name)(action_cmd)
+
+
 # ── Factory ─────────────────────────────────────────────────────────
 
 
@@ -636,6 +766,10 @@ def make_resource_app(
     has_post: bool = False,
     has_attachments: bool = False,
     has_replace_attachments: bool = False,
+    has_lines: bool = False,
+    has_pdf: bool = False,
+    actions: Sequence[Action] = (),
+    collection_actions: Sequence[Action] = (),
     filters: set[str],
     extra_filters: Sequence[ListFilter] = (),
     has_default_classifications: bool = False,
@@ -658,6 +792,8 @@ def make_resource_app(
     `POST /{number}/attachments/` and `POST /{number}/attachments/replace/`.
 
     `has_patch` adds `patch` (PATCH /{id}/), which changes only the fields in the file.
+    `has_lines` adds `lines` (GET /{number}/lines/) and `has_pdf` adds `pdf` (GET /{number}/pdf/).
+    `actions` add one command per route `/{key}/<name>/`; `collection_actions`, per route `/<name>/`.
     `delete_archives` marks a DELETE route that archives the record instead of removing it.
     """
     import inspect
@@ -932,6 +1068,18 @@ def make_resource_app(
 
     if has_attachments:
         _add_attachment_commands(app, path, resource, replace=has_replace_attachments)
+
+    if has_lines:
+        add_lines_command(app, path, resource)
+
+    if has_pdf:
+        _add_pdf_command(app, path, resource)
+
+    for action in actions:
+        _add_record_action(app, path, resource, action, has_number=has_number)
+
+    for action in collection_actions:
+        _add_collection_action(app, path, resource, action)
 
     if template is not None:
 

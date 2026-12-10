@@ -83,6 +83,14 @@ dualentry bills add-attachments 1042 -f receipt.pdf -f approval.eml
 dualentry invoices replace-attachments 318 -f signed-invoice.pdf
 ```
 
+### Send an invoice and save its PDF
+
+```bash
+# send.json can set to_emails, cc_emails, bcc_emails, subject and message; omit --file to use the defaults
+dualentry invoices send 318 --file send.json
+dualentry invoices pdf 318 --output invoice-318.pdf
+```
+
 ### Automate in CI/CD
 
 Set `X_API_KEY` in your environment for non-interactive authentication:
@@ -120,12 +128,13 @@ dualentry webhooks update 3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b --active
 
 | Category | Resources |
 |----------|-----------|
-| **Receivables** | Invoices, Sales Orders, Customer Payments, Credits, Deposits |
+| **Receivables** | Invoices, Quotes, Sales Orders, Customer Payments, Credits, Deposits |
 | **Payables** | Bills, Purchase Orders, Vendor Payments, Credits, Refunds |
-| **Accounting** | Journal Entries, Bank Transfers, Fixed Assets, Depreciation |
-| **Master Data** | Customers, Vendors, Items, Accounts, Classifications, Classification Lines |
-| **Tax** | VAT Rates, GST Tax Rates, Product Tax Codes |
-| **Automation** | Recurring Invoices, Recurring Bills, Workflows, Contracts |
+| **Accounting** | Journal Entries, Bank Transfers, Fixed Assets, Depreciation, Amortizable Assets, Amortizations, Allocation Schedules, Accrual Templates, Books, Period Locks, Currencies, Exchange Rates |
+| **Inventory** | Inventory Adjustments, Fulfillments, Receipts, Transfers, Ownership Recognitions |
+| **Master Data** | Customers, Vendors, Items, Accounts, Classifications, Classification Lines, Locations, Units of Measure, Projects, Terms, Payment Methods, Fixed Asset Classes, Paper Check Templates |
+| **Tax** | VAT Rates, GST Tax Rates, Product Tax Codes, Nexuses, Withholding Tax Rates, Withholding Tax Remittances |
+| **Automation** | Recurring Invoices, Recurring Bills, Workflows, Contracts, Contract Templates |
 | **Close Management** | Bank Match |
 | **Bank Feeds** | Bank Connections |
 | **Developers** | Export Jobs (destination data refresh), Webhooks |
@@ -134,6 +143,8 @@ Most resources support `list`, `get`, `create`, and `update`; some (e.g. Bank Co
 Export jobs support `create`, `list`, `get`, and `wait` (poll until finished).
 Transactions that accept files support `add-attachments` (see `dualentry <resource> --help`); invoices also support `replace-attachments`.
 Where the API allows partial updates, `patch` changes only the fields in the file, while `update` replaces the record.
+Transactions with many lines support `lines <number>`, which pages through the lines of one record. Invoices and customer credits support `pdf <number> --output FILE`.
+Some resources add their own actions, such as `invoices send`, `quotes send`, `allocation-schedules run`, `currencies toggle` and `vat-rates import`; see `--help`.
 
 For incremental syncs, list commands take `--ordering` and `--updated-after` / `--updated-before` where the API supports them:
 

@@ -22,6 +22,7 @@ from dualentry_cli.commands import (
     _load_json_file,
     _strip_record_prefix,
     _supplied,
+    add_lines_command,
     csv_ints_option,
     post_create,
     with_list_filters,
@@ -162,3 +163,4 @@ def update_cmd(
 
 
 _add_attachment_commands(app, "statistical-journals", "statistical-journal", replace=False)
+add_lines_command(app, "statistical-journals", "statistical-journal")
