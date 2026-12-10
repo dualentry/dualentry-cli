@@ -12,7 +12,7 @@ from typer._click.exceptions import UsageError
 from dualentry_cli.cli import HelpfulGroup
 from dualentry_cli.commands import AllPages, FilterValues, Format, Limit, Offset, ResumeFlag, Search, _flag_parts, _warn_all_truncated, with_list_filters
 from dualentry_cli.commands.actions import run_get, run_list
-from dualentry_cli.commands.list_filters import LIST_FILTERS
+from dualentry_cli.commands.extra_filters import ROUTE_TO_EXTRA_FILTERS
 from dualentry_cli.output import WebhookTopic, format_output
 
 app = typer.Typer(help="Manage webhooks that send DualEntry events to your endpoint", no_args_is_help=True, cls=HelpfulGroup)
@@ -58,7 +58,7 @@ def topics_cmd(output: str = Format) -> None:
 
 
 @app.command("list")
-@with_list_filters(LIST_FILTERS["webhooks"])
+@with_list_filters(ROUTE_TO_EXTRA_FILTERS["webhooks"])
 def list_cmd(
     limit: int = Limit,
     offset: int = Offset,
@@ -160,7 +160,7 @@ def delete_cmd(webhook_id: UUID = WebhookId) -> None:
 
 
 @app.command("deliveries")
-@with_list_filters(LIST_FILTERS["webhooks/{webhook_uuid}/deliveries"])
+@with_list_filters(ROUTE_TO_EXTRA_FILTERS["webhooks/{webhook_uuid}/deliveries"])
 def deliveries_cmd(
     webhook_id: UUID = WebhookId,
     limit: int = Limit,

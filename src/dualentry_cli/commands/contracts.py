@@ -9,7 +9,7 @@ import typer
 from dualentry_cli.cli import HelpfulGroup
 from dualentry_cli.commands import AllPages, FilterValues, Format, Limit, Offset, Search, Status, UpdatedAfter, UpdatedBefore, with_list_filters
 from dualentry_cli.commands.actions import load_json_file, run_get, run_list, run_post, run_put
-from dualentry_cli.commands.list_filters import LIST_FILTERS
+from dualentry_cli.commands.extra_filters import ROUTE_TO_EXTRA_FILTERS
 
 ContractId = typer.Argument(help="Contract ID")
 JsonFile = typer.Option(..., "--file", "-f", help="JSON file with the request body")
@@ -39,7 +39,7 @@ def add_contract_commands(app: typer.Typer) -> None:
         run_post(f"/contracts/{contract_id}/usage/bulk-upsert/", resource="contract-usage", output=output, body=load_json_file(file))
 
     @change_orders_app.command("list")
-    @with_list_filters(LIST_FILTERS["contracts/{contract_id}/change-orders"])
+    @with_list_filters(ROUTE_TO_EXTRA_FILTERS["contracts/{contract_id}/change-orders"])
     def change_orders_list(
         contract_id: int = ContractId,
         limit: int = Limit,

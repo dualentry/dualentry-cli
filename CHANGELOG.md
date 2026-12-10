@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Add commands for inventory adjustments, fulfillments, receipts and transfers, locations, units of measure, quotes, ownership recognitions, projects, contract templates, amortizable assets, amortizations, allocation schedules, accrual templates, fixed asset classes, books, nexuses, withholding tax rates and remittances, terms, payment methods and paper check templates. Each offers the operations its API route has, for example `quotes list|get|create|update|patch` and `books list|get`
+- Add `currencies list`, `exchange-rates list` and `period-locks list`. `exchange-rates list` needs `--base-currency`, `--transaction-currency`, and `--effective-date` or both `--start-date` and `--end-date`
+- Add `workflows approvers list|get`
+- Add `vat-rates create` and `vat-rates patch`
+- Add `add-attachments` to customer credits, customer payments, vendor credits, vendor prepayments and vendor prepayment applications
+- Resources that have their own status filter next to the record status name it: `amortizable-assets list --asset-status`, `ownership-recognitions list --recognition-status` and `projects list --project-status`
 - `list` commands accept every filter the API offers for them, for example `invoices list --transaction-currency USD --payment-status paid`, `vendors list --is-1099-eligible true` and `accounts list --company 3`. ID filters take comma-separated values, other list filters repeat the flag, and true/false filters take `true` or `false`. Run `<command> list --help` to see the filters of a resource
 - `fixed-assets list --asset-status` filters by asset status (for example `disposed`); `--status` still filters by record status
 - `recurring invoices|bills|journal-entries list` accept `--status`, and `custom-fields list` accepts `--company`

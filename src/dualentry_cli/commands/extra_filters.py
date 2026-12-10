@@ -25,7 +25,7 @@ def timestamp(param: str, **kwargs: str) -> ListFilter:
     return list_filter(param, FilterKind.TIMESTAMP, **kwargs)
 
 
-LIST_FILTERS: dict[str, tuple[ListFilter, ...]] = {
+ROUTE_TO_EXTRA_FILTERS: dict[str, tuple[ListFilter, ...]] = {
     "accounts": (
         values("account_types"),
         values("category_1099"),
@@ -55,6 +55,41 @@ LIST_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         text("start_date", help_text="Filter from date (YYYY-MM-DD)"),
         values("system_ref"),
     ),
+    "accrual-templates": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("id"),
+        text("name"),
+        values("status"),
+    ),
+    "allocation-schedules": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("id"),
+        text("name"),
+        values("allocation_type"),
+        values("allocation_mode"),
+        values("frequency"),
+        values("run_mode"),
+        values("source_type"),
+        values("source_transaction_mode"),
+        boolean("is_active"),
+        values("status"),
+        ids("source_account_id"),
+        ids("statistical_account_id"),
+        ids("source_classification_id"),
+        ids("source_classification_line_id"),
+        ids("destination_classification_id"),
+        ids("destination_classification_line_id"),
+    ),
+    "amortizable-assets": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("number"),
+        values("status", flag="--asset-status"),
+    ),
+    "amortizations": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("number"),
+        ids("amortizable_asset_number"),
+    ),
     "bank-match/bank-transactions": (
         timestamp("updated_after", help_text="Updated at or after this ISO 8601 timestamp (with timezone)"),
         timestamp("updated_before", help_text="Updated at or before this ISO 8601 timestamp (with timezone)"),
@@ -76,6 +111,12 @@ LIST_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
         text("due_date"),
         ids("number"),
+    ),
+    "books": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("id"),
+        values("code"),
+        boolean("is_active"),
     ),
     "cash-sales": (
         values("code"),
@@ -107,6 +148,11 @@ LIST_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         text("name"),
         ids("parent_company_id"),
     ),
+    "contract-templates": (
+        ids("id"),
+        text("status"),
+        text("name"),
+    ),
     "contracts": (
         values("approval_status"),
         text("contract_end_date"),
@@ -132,6 +178,10 @@ LIST_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         text("start_date", help_text="Filter from date (YYYY-MM-DD)"),
         timestamp("updated_after", help_text="Updated at or after this ISO 8601 timestamp (with timezone)"),
         timestamp("updated_before", help_text="Updated at or before this ISO 8601 timestamp (with timezone)"),
+    ),
+    "currencies": (
+        boolean("is_active"),
+        values("codes"),
     ),
     "custom-fields": (
         text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
@@ -214,9 +264,20 @@ LIST_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         ids("recurring_record_id"),
         text("transaction_currency"),
     ),
+    "exchange_rates": (
+        text("effective_date", help_text="Rate date (YYYY-MM-DD); give this or both --start-date and --end-date"),
+        text("base_currency", help_text="Base currency code, e.g. USD (required)"),
+        values("transaction_currency", help_text="Transaction currency code; repeat the flag for several (required)"),
+    ),
     "export-jobs": (
         ids("integration_id"),
         text("ordering", help_text="Sort by an API field; prefix with - for descending, e.g. -updated_at"),
+    ),
+    "fixed-asset-classes": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("id"),
+        text("status"),
+        text("name"),
     ),
     "fixed-assets": (
         ids("accumulation_account_id"),
@@ -254,6 +315,40 @@ LIST_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         values("code"),
         text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
         ids("number"),
+    ),
+    "inventory-adjustments": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("id"),
+        ids("number"),
+        ids("transaction_id"),
+        ids("location_id"),
+        values("reason_code"),
+    ),
+    "inventory-fulfillments": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("id"),
+        ids("number"),
+        ids("transaction_id"),
+        ids("location_id"),
+        ids("sales_order_id"),
+    ),
+    "inventory-receipts": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("id"),
+        ids("number"),
+        ids("transaction_id"),
+        ids("location_id"),
+        ids("purchase_order_id"),
+        ids("customer_return_id"),
+    ),
+    "inventory-transfers": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("id"),
+        ids("number"),
+        ids("transaction_id"),
+        ids("from_location_id"),
+        ids("to_location_id"),
+        boolean("is_in_transit"),
     ),
     "invoices": (
         text("amount_due_gte"),
@@ -313,12 +408,46 @@ LIST_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         ids("number"),
         ids("related_journal_entry_number"),
     ),
+    "locations": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("id"),
+        text("name"),
+        boolean("is_active"),
+        text("location_type"),
+        boolean("is_usable"),
+        boolean("is_pickable"),
+        boolean("is_receivable"),
+        text("parent_location_id"),
+    ),
+    "nexuses": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        values("country"),
+        text("region"),
+    ),
+    "ownership-recognitions": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("id"),
+        ids("number"),
+        ids("transaction_id"),
+        ids("purchase_order_id"),
+        values("status", flag="--recognition-status"),
+    ),
+    "paper-check-templates": (
+        text("name"),
+        text("status"),
+    ),
     "paper-checks": (
         ids("account_id"),
         values("code"),
         text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
         ids("id"),
         values("transaction_type"),
+    ),
+    "payment-methods": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        values("is_active"),
+        ids("id"),
+        text("name"),
     ),
     "product-tax-codes": (
         text("code"),
@@ -327,6 +456,21 @@ LIST_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         boolean("is_active"),
         boolean("is_global"),
         values("source"),
+    ),
+    "projects": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("id"),
+        values("status", flag="--project-status"),
+        values("status_extended"),
+        values("billing_method"),
+        values("billing_type"),
+        ids("project_manager_id"),
+        text("start_date_gte"),
+        text("start_date_lte"),
+        text("end_date_gte"),
+        text("end_date_lte"),
+        values("approval_status"),
+        values("approval_status_scope"),
     ),
     "purchase-orders": (
         values("approval_status"),
@@ -339,6 +483,18 @@ LIST_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         ids("number"),
         boolean("partially_billed"),
         boolean("unbilled"),
+    ),
+    "quotes": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        values("code"),
+        ids("id"),
+        ids("number"),
+        text("valid_until_from"),
+        text("valid_until_to"),
+        values("approval_status"),
+        values("approval_status_scope"),
+        values("email_status"),
+        values("signing_status"),
     ),
     "recurring/bills": (
         text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
@@ -364,6 +520,22 @@ LIST_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         ids("number"),
     ),
     "statistical-journals": (text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),),
+    "terms": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        values("is_active"),
+        ids("id"),
+        text("name"),
+        values("term_type"),
+        text("days_until_net_due_min"),
+        text("days_until_net_due_max"),
+    ),
+    "units-of-measure": (
+        text("code"),
+        text("name"),
+        text("category"),
+        boolean("is_standard"),
+        boolean("is_active"),
+    ),
     "vat-rates": (
         values("country_code"),
         boolean("is_active"),
@@ -439,6 +611,18 @@ LIST_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         text("ordering", help_text="Sort by an API field; prefix with - for descending, e.g. -updated_at"),
     ),
     "webhooks/{webhook_uuid}/deliveries": (text("ordering", help_text="Sort by an API field; prefix with - for descending, e.g. -updated_at"),),
+    "withholding-tax-rates": (
+        values("country_code"),
+        boolean("is_active"),
+        text("active_on"),
+    ),
+    "withholding-tax-remittances": (
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        ids("id"),
+        ids("tax_agency_id"),
+        ids("liability_account_id"),
+        ids("number"),
+    ),
     "workflows": (
         text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
         ids("id"),

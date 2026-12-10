@@ -7,7 +7,7 @@ import typer
 from dualentry_cli.cli import HelpfulGroup
 from dualentry_cli.commands import AllPages, FilterValues, Format, Limit, Offset, ResumeFlag, Search, csv_ints_option, with_list_filters
 from dualentry_cli.commands.actions import run_list
-from dualentry_cli.commands.list_filters import LIST_FILTERS
+from dualentry_cli.commands.extra_filters import ROUTE_TO_EXTRA_FILTERS
 
 app = typer.Typer(help="List classification lines (the values each classification offers)", no_args_is_help=True, cls=HelpfulGroup)
 
@@ -22,7 +22,7 @@ _RESUME_FLAGS: dict[str, ResumeFlag] = {
 
 
 @app.command("list")
-@with_list_filters(LIST_FILTERS["classifications-lines"])
+@with_list_filters(ROUTE_TO_EXTRA_FILTERS["classifications-lines"])
 def list_cmd(
     limit: int = Limit,
     offset: int = Offset,

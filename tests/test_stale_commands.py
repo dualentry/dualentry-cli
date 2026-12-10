@@ -27,7 +27,21 @@ def test_stale_command_is_not_registered(resource: str, command: str):
     assert command not in _commands(resource), f"'dualentry {resource} {command}' has no v2 route and must not be registered"
 
 
-@pytest.mark.parametrize("resource", ["companies", "budgets", "depreciation-books"])
+@pytest.mark.parametrize(
+    "resource",
+    [
+        "companies",
+        "budgets",
+        "depreciation-books",
+        "books",
+        "projects",
+        "payment-methods",
+        "accrual-templates",
+        "contract-templates",
+        "paper-check-templates",
+        "withholding-tax-rates",
+    ],
+)
 def test_read_only_resource_keeps_its_read_commands(resource: str):
     assert _commands(resource) == {"list", "get"}
 
@@ -36,8 +50,20 @@ def test_paper_checks_offers_its_print_actions():
     assert _commands("paper-checks") == {"list", "get", "delete", "print-now", "print-later", "print-batch"}
 
 
-def test_vat_rates_is_read_only():
-    assert _commands("vat-rates") == {"list", "get"}
+@pytest.mark.parametrize(
+    ("resource", "commands"),
+    [
+        ("vat-rates", {"list", "get", "create", "patch"}),
+        ("nexuses", {"list", "get", "create", "patch"}),
+        ("currencies", {"list"}),
+        ("exchange-rates", {"list"}),
+        ("period-locks", {"list"}),
+        ("amortizations", {"list", "get", "get-number", "get-id", "delete"}),
+        ("withholding-tax-remittances", {"list", "get", "get-number", "get-id", "create"}),
+    ],
+)
+def test_resource_offers_only_its_v2_routes(resource: str, commands: set[str]):
+    assert _commands(resource) == commands
 
 
 def test_inbox_keeps_only_list():

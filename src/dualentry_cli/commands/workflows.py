@@ -7,7 +7,7 @@ import typer
 from dualentry_cli.cli import HelpfulGroup
 from dualentry_cli.commands import AllPages, EndDate, FilterValues, Format, Limit, Offset, Search, StartDate, with_list_filters
 from dualentry_cli.commands.actions import run_get, run_list
-from dualentry_cli.commands.list_filters import LIST_FILTERS
+from dualentry_cli.commands.extra_filters import ROUTE_TO_EXTRA_FILTERS
 
 
 def add_workflow_commands(app: typer.Typer) -> None:
@@ -16,7 +16,7 @@ def add_workflow_commands(app: typer.Typer) -> None:
     app.add_typer(states_app, name="execution-states")
 
     @states_app.command("list")
-    @with_list_filters(LIST_FILTERS["workflows/execution-states"])
+    @with_list_filters(ROUTE_TO_EXTRA_FILTERS["workflows/execution-states"])
     def states_list(
         limit: int = Limit,
         offset: int = Offset,
@@ -56,7 +56,7 @@ def add_workflow_commands(app: typer.Typer) -> None:
         run_get(f"/workflows/execution-states/{state_id}/actions/", resource="workflow-approval-action", output=output)
 
     @app.command("actions")
-    @with_list_filters(LIST_FILTERS["workflows/actions"])
+    @with_list_filters(ROUTE_TO_EXTRA_FILTERS["workflows/actions"])
     def actions_list(
         limit: int = Limit,
         offset: int = Offset,

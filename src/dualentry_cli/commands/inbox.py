@@ -7,7 +7,7 @@ import typer
 from dualentry_cli.cli import HelpfulGroup
 from dualentry_cli.commands import AllPages, EndDate, FilterValues, Format, Limit, Offset, Search, StartDate, with_list_filters
 from dualentry_cli.commands.actions import run_get, run_list
-from dualentry_cli.commands.list_filters import LIST_FILTERS
+from dualentry_cli.commands.extra_filters import ROUTE_TO_EXTRA_FILTERS
 
 ApprovalStatus = typer.Option(None, "--approval-status", help="Filter by approval status, e.g. pending")
 
@@ -20,7 +20,7 @@ def add_inbox_commands(app: typer.Typer) -> None:
     app.add_typer(records_app, name="records")
 
     @transactions_app.command("list")
-    @with_list_filters(LIST_FILTERS["inbox/transactions"])
+    @with_list_filters(ROUTE_TO_EXTRA_FILTERS["inbox/transactions"])
     def transactions_list(
         limit: int = Limit,
         offset: int = Offset,
@@ -69,7 +69,7 @@ def add_inbox_commands(app: typer.Typer) -> None:
         run_get(f"/inbox/transactions/{record_id}/", resource="inbox-transaction", output=output, params={"transaction_type": transaction_type})
 
     @records_app.command("list")
-    @with_list_filters(LIST_FILTERS["inbox/records"])
+    @with_list_filters(ROUTE_TO_EXTRA_FILTERS["inbox/records"])
     def records_list(
         limit: int = Limit,
         offset: int = Offset,

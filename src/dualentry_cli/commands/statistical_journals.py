@@ -27,7 +27,7 @@ from dualentry_cli.commands import (
     with_list_filters,
 )
 from dualentry_cli.commands.actions import run_list
-from dualentry_cli.commands.list_filters import LIST_FILTERS
+from dualentry_cli.commands.extra_filters import ROUTE_TO_EXTRA_FILTERS
 from dualentry_cli.output import format_output
 
 app = typer.Typer(help="Manage statistical journals", no_args_is_help=True, cls=HelpfulGroup)
@@ -60,7 +60,7 @@ _RESUME_FLAGS: dict[str, ResumeFlag] = {
 
 
 @app.command("list")
-@with_list_filters(LIST_FILTERS["statistical-journals"])
+@with_list_filters(ROUTE_TO_EXTRA_FILTERS["statistical-journals"])
 def list_cmd(
     limit: int = Limit,
     offset: int = Offset,

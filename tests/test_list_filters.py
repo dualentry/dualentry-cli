@@ -8,7 +8,7 @@ import pytest
 from typer.testing import CliRunner
 
 from dualentry_cli.commands import FilterKind, list_filter, make_resource_app, short_flag
-from dualentry_cli.commands.list_filters import LIST_FILTERS
+from dualentry_cli.commands.extra_filters import ROUTE_TO_EXTRA_FILTERS
 from dualentry_cli.main import app
 
 runner = CliRunner()
@@ -18,6 +18,7 @@ ROUTE_ARGV = {
     "contracts/{contract_id}/change-orders": ["contracts", "change-orders", "list", "5"],
     "webhooks/{webhook_uuid}/deliveries": ["webhooks", "deliveries", WEBHOOK_UUID],
     "workflows/actions": ["workflows", "actions"],
+    "exchange_rates": ["exchange-rates", "list"],
 }
 ROUTE_PATH = {
     "contracts/{contract_id}/change-orders": "/contracts/5/change-orders/",
@@ -47,7 +48,7 @@ def client():
 
 @pytest.mark.parametrize(
     ("route", "list_filter_"),
-    [(route, f) for route, filters in sorted(LIST_FILTERS.items()) for f in filters],
+    [(route, f) for route, filters in sorted(ROUTE_TO_EXTRA_FILTERS.items()) for f in filters],
     ids=lambda value: value if isinstance(value, str) else value.flag,
 )
 def test_each_declared_filter_reaches_the_api(client, route, list_filter_):
@@ -86,6 +87,12 @@ class TestFilterKinds:
         result = runner.invoke(app, ["invoices", "list"])
         assert result.exit_code == 0, result.output
         client.get.assert_called_once_with("/invoices/", params={"limit": 20, "offset": 0})
+
+
+def test_workflow_approvers_list_reads_its_route(client):
+    result = runner.invoke(app, ["workflows", "approvers", "list"])
+    assert result.exit_code == 0, result.output
+    client.get.assert_called_once_with("/workflows/approvers/", params={"limit": 20, "offset": 0})
 
 
 def test_fixed_assets_asset_status_and_record_status_are_separate(client):
@@ -137,7 +144,9 @@ class TestApplyDefaultClassifications:
         f.write_text(json.dumps({"items": []}))
         return f
 
-    @pytest.mark.parametrize("path", ["invoices", "bills", "journal-entries", "recurring/invoices", "contracts", "statistical-journals"])
+    @pytest.mark.parametrize(
+        "path", ["invoices", "bills", "journal-entries", "recurring/invoices", "contracts", "statistical-journals", "quotes", "inventory-receipts", "withholding-tax-remittances"]
+    )
     def test_false_is_sent(self, client, body, path):
         result = runner.invoke(app, [*path.split("/"), "create", "--file", str(body), "--apply-default-classifications", "false"])
         assert result.exit_code == 0, result.output

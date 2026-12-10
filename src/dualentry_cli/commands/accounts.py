@@ -8,14 +8,14 @@ import typer
 
 from dualentry_cli.cli import HelpfulGroup
 from dualentry_cli.commands import AllPages, FilterValues, Format, Limit, Offset, Ordering, Search, UpdatedAfter, UpdatedBefore, _do_list, _load_json_file, with_list_filters
-from dualentry_cli.commands.list_filters import LIST_FILTERS
+from dualentry_cli.commands.extra_filters import ROUTE_TO_EXTRA_FILTERS
 from dualentry_cli.output import format_output
 
 app = typer.Typer(help="Manage accounts", no_args_is_help=True, cls=HelpfulGroup)
 
 
 @app.command("list")
-@with_list_filters(LIST_FILTERS["accounts"])
+@with_list_filters(ROUTE_TO_EXTRA_FILTERS["accounts"])
 def list_accounts(
     limit: int = Limit,
     offset: int = Offset,
