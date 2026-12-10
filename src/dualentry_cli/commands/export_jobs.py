@@ -7,8 +7,9 @@ from enum import StrEnum
 
 import typer
 
-from dualentry_cli.commands import AllPages, Format, Limit, Offset
+from dualentry_cli.commands import AllPages, FilterValues, Format, Limit, Offset, with_list_filters
 from dualentry_cli.commands.actions import make_action_app, run_get, run_list
+from dualentry_cli.commands.list_filters import LIST_FILTERS
 from dualentry_cli.output import format_output
 
 _TERMINAL = frozenset({"completed", "failed"})
@@ -63,6 +64,7 @@ def create_export_job(
 
 
 @app.command("list")
+@with_list_filters(LIST_FILTERS["export-jobs"])
 def list_export_jobs(
     limit: int = Limit,
     offset: int = Offset,
@@ -73,6 +75,7 @@ def list_export_jobs(
         help="Filter by status: pending, running, completed, or failed. Repeatable.",
     ),
     output: str = Format,
+    filter_values: FilterValues | None = None,
 ):
     """List destination data export jobs, most recent first."""
     statuses = [s.value for s in status] if status else None
@@ -85,6 +88,7 @@ def list_export_jobs(
         output=output,
         status=statuses,
         status_param="status",
+        extra=filter_values,
     )
 
 

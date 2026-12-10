@@ -239,9 +239,12 @@ class DualEntryClient:
         json: dict[str, Any] | None = None,
         *,
         files: Multipart | None = None,
+        params: dict[str, Any] | None = None,
     ) -> dict:
         if files is not None:
             return self._request("POST", path, files=files)
+        if params is not None:
+            return self._request("POST", path, json=json, params=params)
         return self._request("POST", path, json=json)
 
     def put(self, path: str, json: dict[str, Any] | None = None) -> dict:

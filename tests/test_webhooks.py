@@ -220,7 +220,7 @@ class TestDeliveries:
         client.paginate.return_value = {"items": [_DELIVERY], "count": 1}
         result = runner.invoke(app, ["webhooks", "deliveries", UUID, "--all", "--offset", "40"])
         assert result.exit_code == 0, result.output
-        client.paginate.assert_called_once_with(f"/webhooks/{UUID}/deliveries/", start_offset=40)
+        client.paginate.assert_called_once_with(f"/webhooks/{UUID}/deliveries/", params={}, start_offset=40)
         assert "Warning" not in result.output
 
     def test_truncated_all_prints_a_resume_command_for_this_command(self, client):

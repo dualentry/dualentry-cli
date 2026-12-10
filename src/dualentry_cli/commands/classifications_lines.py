@@ -5,8 +5,9 @@ from typing import Annotated
 import typer
 
 from dualentry_cli.cli import HelpfulGroup
-from dualentry_cli.commands import AllPages, Format, Limit, Offset, ResumeFlag, Search, csv_ints_option
+from dualentry_cli.commands import AllPages, FilterValues, Format, Limit, Offset, ResumeFlag, Search, csv_ints_option, with_list_filters
 from dualentry_cli.commands.actions import run_list
+from dualentry_cli.commands.list_filters import LIST_FILTERS
 
 app = typer.Typer(help="List classification lines (the values each classification offers)", no_args_is_help=True, cls=HelpfulGroup)
 
@@ -21,6 +22,7 @@ _RESUME_FLAGS: dict[str, ResumeFlag] = {
 
 
 @app.command("list")
+@with_list_filters(LIST_FILTERS["classifications-lines"])
 def list_cmd(
     limit: int = Limit,
     offset: int = Offset,
@@ -37,6 +39,7 @@ def list_cmd(
     name: str | None = typer.Option(None, "--name", help="Filter by line name (case-insensitive substring)"),
     active: bool | None = typer.Option(None, "--active/--inactive", help="Only active or only inactive lines [default: both]"),
     output: str = Format,
+    filter_values: FilterValues | None = None,
 ) -> None:
     """List classification lines across all classifications."""
     run_list(
@@ -52,4 +55,5 @@ def list_cmd(
         id=line_id,
         name=name or None,  # `extra` filters are only dropped when None, so "" must not reach the API
         is_active=active,
+        extra=filter_values,
     )

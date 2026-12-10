@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- `list` commands accept every filter the API offers for them, for example `invoices list --transaction-currency USD --payment-status paid`, `vendors list --is-1099-eligible true` and `accounts list --company 3`. ID filters take comma-separated values, other list filters repeat the flag, and true/false filters take `true` or `false`. Run `<command> list --help` to see the filters of a resource
+- `fixed-assets list --asset-status` filters by asset status (for example `disposed`); `--status` still filters by record status
+- `recurring invoices|bills|journal-entries list` accept `--status`, and `custom-fields list` accepts `--company`
+- `create` on transactions, recurring records and contracts accepts `--apply-default-classifications false` to store the line classifications in the file as they are
 - Add `gst-tax-rates` commands (`list`, `get`) to look up the `gst_tax_rate_id` for line items, filterable by `--country`, `--treatment`, `--active/--inactive`, and `--updated-after/--updated-before`. Rates show as percentages, with the component split for rates such as CGST + SGST
 - Add `webhooks` commands (`topics`, `list`, `get`, `create`, `update`, `delete`, `deliveries`) to manage webhooks and read their delivery history. `create` shows the signing secret once, and warns when a webhook has no topics
 - Add `classifications-lines list` to list classification values across all classifications, filterable by `--classification`, `--id`, `--name`, and `--active/--inactive`

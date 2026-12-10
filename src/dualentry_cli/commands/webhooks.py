@@ -10,8 +10,9 @@ import typer
 from typer._click.exceptions import UsageError
 
 from dualentry_cli.cli import HelpfulGroup
-from dualentry_cli.commands import AllPages, Format, Limit, Offset, ResumeFlag, Search, _warn_all_truncated
+from dualentry_cli.commands import AllPages, FilterValues, Format, Limit, Offset, ResumeFlag, Search, _flag_parts, _warn_all_truncated, with_list_filters
 from dualentry_cli.commands.actions import run_get, run_list
+from dualentry_cli.commands.list_filters import LIST_FILTERS
 from dualentry_cli.output import WebhookTopic, format_output
 
 app = typer.Typer(help="Manage webhooks that send DualEntry events to your endpoint", no_args_is_help=True, cls=HelpfulGroup)
@@ -57,6 +58,7 @@ def topics_cmd(output: str = Format) -> None:
 
 
 @app.command("list")
+@with_list_filters(LIST_FILTERS["webhooks"])
 def list_cmd(
     limit: int = Limit,
     offset: int = Offset,
@@ -64,6 +66,7 @@ def list_cmd(
     search: str | None = Search,
     active: bool | None = typer.Option(None, "--active/--inactive", help="Only active or only inactive webhooks [default: both]"),
     output: str = Format,
+    filter_values: FilterValues | None = None,
 ) -> None:
     """List webhooks, newest first."""
     run_list(
@@ -76,6 +79,7 @@ def list_cmd(
         resume_flags=_LIST_RESUME_FLAGS,
         search=search,
         is_active=active,
+        extra=filter_values,
     )
 
 
@@ -156,23 +160,26 @@ def delete_cmd(webhook_id: UUID = WebhookId) -> None:
 
 
 @app.command("deliveries")
+@with_list_filters(LIST_FILTERS["webhooks/{webhook_uuid}/deliveries"])
 def deliveries_cmd(
     webhook_id: UUID = WebhookId,
     limit: int = Limit,
     offset: int = Offset,
     all_pages: bool = AllPages,
     output: str = Format,
+    filter_values: FilterValues | None = None,
 ) -> None:
     """List a webhook's delivery attempts, newest first, with status and last error."""
     from dualentry_cli.main import get_client
 
     path = f"/webhooks/{webhook_id}/deliveries/"
     client = get_client()
+    params = dict(filter_values.params) if filter_values else {}
     if not all_pages:
-        format_output(client.get(path, params={"limit": limit, "offset": offset}), resource="webhook-delivery", fmt=output)
+        format_output(client.get(path, params={**params, "limit": limit, "offset": offset}), resource="webhook-delivery", fmt=output)
         return
 
-    data = client.paginate(path, start_offset=offset)
+    data = client.paginate(path, params=params, start_offset=offset)
     next_offset = data.pop("next_offset", None)
     format_output(data, resource="webhook-delivery", fmt=output)
     if next_offset is not None:
@@ -184,5 +191,16 @@ def deliveries_cmd(
             total=data["count"],
             next_offset=next_offset,
             filters={},
-            resume=shlex.join(["dualentry", "webhooks", "deliveries", str(webhook_id), "--all", "--offset", str(next_offset)]),
+            resume=shlex.join(
+                [
+                    "dualentry",
+                    "webhooks",
+                    "deliveries",
+                    str(webhook_id),
+                    "--all",
+                    "--offset",
+                    str(next_offset),
+                    *(part for param, value in params.items() for part in _flag_parts(filter_values.resume_flags[param], value)),
+                ]
+            ),
         )

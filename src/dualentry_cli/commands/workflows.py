@@ -5,8 +5,9 @@ from __future__ import annotations
 import typer
 
 from dualentry_cli.cli import HelpfulGroup
-from dualentry_cli.commands import AllPages, EndDate, Format, Limit, Offset, Search, StartDate
+from dualentry_cli.commands import AllPages, EndDate, FilterValues, Format, Limit, Offset, Search, StartDate, with_list_filters
 from dualentry_cli.commands.actions import run_get, run_list
+from dualentry_cli.commands.list_filters import LIST_FILTERS
 
 
 def add_workflow_commands(app: typer.Typer) -> None:
@@ -15,6 +16,7 @@ def add_workflow_commands(app: typer.Typer) -> None:
     app.add_typer(states_app, name="execution-states")
 
     @states_app.command("list")
+    @with_list_filters(LIST_FILTERS["workflows/execution-states"])
     def states_list(
         limit: int = Limit,
         offset: int = Offset,
@@ -24,6 +26,7 @@ def add_workflow_commands(app: typer.Typer) -> None:
         status: str | None = typer.Option(None, "--status", help="Filter by execution status"),
         record_type: str | None = typer.Option(None, "--record-type", help="Filter by record type, e.g. invoice"),
         output: str = Format,
+        filter_values: FilterValues | None = None,
     ) -> None:
         """List workflow execution states."""
         run_list(
@@ -39,6 +42,7 @@ def add_workflow_commands(app: typer.Typer) -> None:
             status=status,
             status_param="status",
             record_type=record_type,
+            extra=filter_values,
         )
 
     @states_app.command("get")
@@ -52,6 +56,7 @@ def add_workflow_commands(app: typer.Typer) -> None:
         run_get(f"/workflows/execution-states/{state_id}/actions/", resource="workflow-approval-action", output=output)
 
     @app.command("actions")
+    @with_list_filters(LIST_FILTERS["workflows/actions"])
     def actions_list(
         limit: int = Limit,
         offset: int = Offset,
@@ -62,6 +67,7 @@ def add_workflow_commands(app: typer.Typer) -> None:
         start_date: str | None = StartDate,
         end_date: str | None = EndDate,
         output: str = Format,
+        filter_values: FilterValues | None = None,
     ) -> None:
         """List approval actions across workflows."""
         run_list(
@@ -83,6 +89,7 @@ def add_workflow_commands(app: typer.Typer) -> None:
             action_type=action_type,
             start_date=start_date,
             end_date=end_date,
+            extra=filter_values,
         )
 
     @app.command("roles")

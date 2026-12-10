@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import functools
+import inspect
 import json
 import shlex
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
+from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated, NamedTuple
 
 import typer
 
@@ -190,9 +194,158 @@ def _build_filter_params(
     return params
 
 
-# How a filter kwarg is spelled in the --all resume hint: a value-taking flag, or an
-# (on, off) pair for a `--x/--no-x` boolean.
-ResumeFlag = str | tuple[str, str]
+class RepeatedFlag(NamedTuple):
+    """A flag the resume hint repeats once per value, for values that may hold commas."""
+
+    flag: str
+
+
+# How a filter kwarg is spelled in the --all resume hint: a value-taking flag, an
+# (on, off) pair for a `--x/--no-x` boolean, or a flag repeated once per value.
+ResumeFlag = str | tuple[str, str] | RepeatedFlag
+
+
+class FilterKind(Enum):
+    """How a list filter reads its value from the command line."""
+
+    TEXT = "text"
+    IDS = "ids"
+    VALUES = "values"
+    BOOL = "bool"
+    TIMESTAMP = "timestamp"
+
+
+@dataclass(frozen=True)
+class ListFilter:
+    """A query parameter of a v2 list route, offered as one `list` flag."""
+
+    param: str
+    kind: FilterKind
+    flag: str
+    help: str
+
+    @property
+    def kwarg(self) -> str:
+        return f"filter__{self.param}"
+
+    @property
+    def resume_flag(self) -> ResumeFlag:
+        return RepeatedFlag(self.flag) if self.kind is FilterKind.VALUES else self.flag
+
+    def parameter(self) -> inspect.Parameter:
+        """The keyword-only parameter typer turns into this flag."""
+        if self.kind is FilterKind.IDS:
+            annotation = Annotated[list[int] | None, csv_ints_option(self.flag, help_text=self.help)]
+            return inspect.Parameter(self.kwarg, inspect.Parameter.KEYWORD_ONLY, default=None, annotation=annotation)
+        if self.kind is FilterKind.VALUES:
+            option = typer.Option(None, self.flag, metavar="<value>", help=self.help)
+            return inspect.Parameter(self.kwarg, inspect.Parameter.KEYWORD_ONLY, default=option, annotation=list[str] | None)
+        if self.kind is FilterKind.BOOL:
+            option = typer.Option(None, self.flag, metavar="true|false", callback=_true_or_false, help=self.help)
+        elif self.kind is FilterKind.TIMESTAMP:
+            option = typer.Option(None, self.flag, metavar="<timestamp>", callback=_aware_timestamp, help=self.help)
+        elif self.kind is FilterKind.TEXT:
+            option = typer.Option(None, self.flag, metavar="<value>", help=self.help)
+        else:
+            msg = f"unknown filter kind {self.kind}"
+            raise ValueError(msg)
+        return inspect.Parameter(self.kwarg, inspect.Parameter.KEYWORD_ONLY, default=option, annotation=str | None)
+
+
+def short_flag(param: str) -> str:
+    """
+    Name a flag the way the CLI names its filters: short, without `_id` or `is_`.
+
+    `record_status` is `--status`. A trailing `_id` and a leading `is_` are dropped,
+    except `id` itself and an `is_` that a digit follows (`--is-1099-eligible`).
+    """
+    if param == "record_status":
+        return "--status"
+    name = param
+    if name.startswith("is_") and not name[3:4].isdigit():
+        name = name[3:]
+    if name.endswith("_id") and name != "id":
+        name = name[:-3]
+    return "--" + name.replace("_", "-")
+
+
+_FILTER_HELP_SUFFIX = {
+    FilterKind.TEXT: "",
+    FilterKind.IDS: " ID(s), comma-separated",
+    FilterKind.VALUES: "; repeat the flag for several",
+    FilterKind.BOOL: ": true or false",
+    FilterKind.TIMESTAMP: " (ISO 8601 timestamp with timezone)",
+}
+
+
+def list_filter(param: str, kind: FilterKind, *, flag: str | None = None, help_text: str | None = None) -> ListFilter:
+    """Declare a list filter; the flag and help text follow the CLI's naming unless given."""
+    if help_text is None:
+        is_id = param == "id" or param.endswith("_id")
+        words = param.removesuffix("_id").replace("_", " ")
+        suffix = "(s), comma-separated" if kind is FilterKind.IDS and not is_id else _FILTER_HELP_SUFFIX[kind]
+        help_text = f"Filter by {words}{suffix}"
+    return ListFilter(param=param, kind=kind, flag=flag or short_flag(param), help=help_text)
+
+
+@dataclass(frozen=True)
+class FilterValues:
+    """The values of a command's declared list filters, keyed by query parameter."""
+
+    params: dict[str, object]
+    resume_flags: dict[str, ResumeFlag]
+
+
+def _option_names(parameters: Sequence[inspect.Parameter]) -> list[str]:
+    names: list[str] = []
+    for parameter in parameters:
+        infos = [parameter.default, *getattr(parameter.annotation, "__metadata__", ())]
+        for info in infos:
+            decls = getattr(info, "param_decls", None) or ()
+            default = getattr(info, "default", None)
+            spellings = [default, *decls] if isinstance(default, str) and default.startswith("-") else list(decls)
+            names.extend(s for spelling in spellings for s in spelling.split("/") if s.startswith("-"))
+    return names
+
+
+def with_list_filters(filters: Sequence[ListFilter]) -> Callable[[Callable], Callable]:
+    """
+    Add one flag per filter to a list command.
+
+    The command takes a `filter_values` keyword with the values the user gave.
+
+    Raises:
+        ValueError: If two options of the command share a spelling.
+
+    """
+
+    def decorate(func: Callable) -> Callable:
+        signature = inspect.signature(func, eval_str=True)
+        own = [p.replace(kind=inspect.Parameter.KEYWORD_ONLY) for name, p in signature.parameters.items() if name != "filter_values"]
+        added = [f.parameter() for f in filters]
+        names = _option_names([*own, *added])
+        duplicates = sorted({n for n in names if names.count(n) > 1})
+        if duplicates:
+            msg = f"{func.__name__}: options {duplicates} are declared more than once"
+            raise ValueError(msg)
+        output_at = next((i for i, p in enumerate(own) if p.name == "output"), len(own))
+
+        @functools.wraps(func)
+        def wrapper(*args, **kwargs):
+            values: dict[str, object] = {}
+            for f in filters:
+                value = kwargs.pop(f.kwarg, None)
+                if value not in (None, [], ()):
+                    values[f.param] = list(value) if isinstance(value, (list, tuple)) else value
+            resume_flags = {f.param: f.resume_flag for f in filters}
+            return func(*args, filter_values=FilterValues(values, resume_flags), **kwargs)
+
+        wrapper.__signature__ = signature.replace(parameters=[*own[:output_at], *added, *own[output_at:]])
+        wrapper.__annotations__ = {k: v for k, v in func.__annotations__.items() if k != "filter_values"}
+        return wrapper
+
+    return decorate
+
 
 # Map _do_list filter kwargs to CLI flags for the --all resume hint. Commands with
 # their own filters pass a mapping of their own; a filter left out of it would be
@@ -212,11 +365,24 @@ _FILTER_CLI_FLAGS: dict[str, ResumeFlag] = {
 }
 
 
+def _flag_parts(flag: ResumeFlag, value: object) -> list[str]:
+    if isinstance(flag, RepeatedFlag):
+        values = value if isinstance(value, list) else [value]
+        return [part for item in values for part in (flag.flag, str(item))]
+    if isinstance(flag, tuple):
+        on, off = flag
+        return [on if value else off]
+    if isinstance(value, list):
+        return [flag, ",".join(map(str, value))]
+    return [flag, str(value)]
+
+
 def _resume_all_command(
     path: str,
     next_offset: int,
     filters: Mapping[str, object],
     flags: Mapping[str, ResumeFlag] = _FILTER_CLI_FLAGS,
+    extra: FilterValues | None = None,
 ) -> str:
     """
     Build a copy-paste dualentry list --all command that continues from next_offset.
@@ -226,6 +392,7 @@ def _resume_all_command(
         next_offset: Where the next run should start.
         filters: The filter kwargs the truncated run used.
         flags: How each filter kwarg is spelled on the command line.
+        extra: The declared list filters the truncated run used.
 
     Returns:
         A shell-quoted command line.
@@ -234,15 +401,11 @@ def _resume_all_command(
     parts = ["dualentry", *path.split("/"), "list", "--all", "--offset", str(next_offset)]
     for key, flag in flags.items():
         value = filters.get(key)
-        if value is None:
-            continue
-        if isinstance(flag, tuple):
-            on, off = flag
-            parts.append(on if value else off)
-        elif isinstance(value, list):
-            parts.extend([flag, ",".join(map(str, value))])
-        else:
-            parts.extend([flag, str(value)])
+        if value is not None:
+            parts.extend(_flag_parts(flag, value))
+    if extra is not None:
+        for param, value in extra.params.items():
+            parts.extend(_flag_parts(extra.resume_flags[param], value))
     return shlex.join(parts)
 
 
@@ -255,9 +418,10 @@ def _warn_all_truncated(
     filters: Mapping[str, object],
     flags: Mapping[str, ResumeFlag] = _FILTER_CLI_FLAGS,
     resume: str | None = None,
+    extra: FilterValues | None = None,
 ) -> None:
     """Warn that `--all` hit the page limit; `resume` overrides the rebuilt list command."""
-    cmd = resume or _resume_all_command(path, next_offset, filters, flags)
+    cmd = resume or _resume_all_command(path, next_offset, filters, flags, extra)
     typer.secho(
         f"Warning: reached {fetched_through} of {total} items; stopped at the {_MAX_PAGES}-page limit.\nTo continue, re-run with the same filters:\n  {cmd}",
         fg=typer.colors.YELLOW,
@@ -275,10 +439,13 @@ def _do_list(
     all_pages: bool,
     output: str,
     resume_flags: Mapping[str, ResumeFlag] = _FILTER_CLI_FLAGS,
+    extra: FilterValues | None = None,
     **filters,
 ) -> None:
     """Shared list logic for all resources."""
     params = _build_filter_params(**filters)
+    if extra is not None:
+        params.update(extra.params)
     next_offset = None
     if all_pages:
         data = client.paginate(f"/{path}/", params=params, start_offset=offset)
@@ -296,7 +463,24 @@ def _do_list(
             next_offset=next_offset,
             filters=filters,
             flags=resume_flags,
+            extra=extra,
         )
+
+
+ApplyDefaultClassifications = typer.Option(
+    None,
+    "--apply-default-classifications",
+    metavar="true|false",
+    callback=_true_or_false,
+    help="false: store the line classifications in the file as they are, empty lists included. Omit to apply the organization's defaults when its setting is on.",
+)
+
+
+def post_create(client, path: str, payload: dict, apply_default_classifications: str | None) -> dict:
+    """POST a new record; send `apply_default_classifications` only when the user gave it."""
+    if apply_default_classifications is None:
+        return client.post(f"/{path}/", json=payload)
+    return client.post(f"/{path}/", json=payload, params={"apply_default_classifications": apply_default_classifications})
 
 
 def _load_json_file(file: Path) -> dict:
@@ -453,6 +637,8 @@ def make_resource_app(
     has_attachments: bool = False,
     has_replace_attachments: bool = False,
     filters: set[str],
+    extra_filters: Sequence[ListFilter] = (),
+    has_default_classifications: bool = False,
     status_param: str = "record_status",
     template: dict | None = None,
     checks: list[Callable] | None = None,
@@ -461,8 +647,12 @@ def make_resource_app(
     """
     Create a Typer app for a standard CRUD resource.
 
-    `filters` lists the flags this resource's v2 list endpoint declares; the rest
-    are removed from `list` so the API cannot silently drop them.
+    `filters` lists the shared flags this resource's v2 list endpoint declares; the rest
+    are removed from `list` so the API cannot silently drop them. `extra_filters` adds
+    the other query parameters of that endpoint, one flag each.
+
+    `has_default_classifications` adds `--apply-default-classifications` to `create`,
+    for the create routes that take that query parameter.
 
     `has_attachments` and `has_replace_attachments` mirror the v2 routes
     `POST /{number}/attachments/` and `POST /{number}/attachments/replace/`.
@@ -486,9 +676,8 @@ def make_resource_app(
     remove = ALL_FILTERS - filters
 
     gated_options = {option for flag in remove for option in FILTER_OPTIONS[flag]}
-    offered_options = sorted(FILTER_OPTIONS[flag][0] for flag in filters)
+    offered_options = sorted([FILTER_OPTIONS[flag][0] for flag in filters] + [f.flag for f in extra_filters])
 
-    @app.command("list", cls=make_list_command_cls(name, offered_options, gated_options))
     def list_cmd(
         *,
         limit: int = Limit,
@@ -512,6 +701,7 @@ def make_resource_app(
         updated_after: str | None = UpdatedAfter,
         updated_before: str | None = UpdatedBefore,
         output: str = Format,
+        filter_values: FilterValues | None = None,
     ):
         from dualentry_cli.main import get_client
 
@@ -524,6 +714,7 @@ def make_resource_app(
             offset=offset,
             all_pages=all_pages,
             output=output,
+            extra=filter_values,
             search=_supplied(search),
             status=_supplied(status),
             start_date=_supplied(start_date),
@@ -543,6 +734,8 @@ def make_resource_app(
     if remove:
         sig = inspect.signature(list_cmd)
         list_cmd.__signature__ = sig.replace(parameters=[p for p in sig.parameters.values() if p.name not in remove])
+
+    app.command("list", cls=make_list_command_cls(name, offered_options, gated_options))(with_list_filters(extra_filters)(list_cmd))
 
     if has_get and has_number:
 
@@ -616,19 +809,21 @@ def make_resource_app(
 
     if has_create:
 
-        @app.command("create")
         def create_cmd(
             file: Path = typer.Option(..., "--file", "-f", help="JSON file with record data"),
+            apply_default_classifications: str | None = ApplyDefaultClassifications,
             output: str = Format,
         ):
             from dualentry_cli.main import get_client
 
-            payload = _load_json_file(file)
-            client = get_client()
-            data = client.post(f"/{path}/", json=payload)
+            data = post_create(get_client(), path, _load_json_file(file), _supplied(apply_default_classifications))
             format_output(data, resource=resource, fmt=output)
 
         create_cmd.__doc__ = f"Create a {resource} from a JSON file."
+        if not has_default_classifications:
+            sig = inspect.signature(create_cmd)
+            create_cmd.__signature__ = sig.replace(parameters=[p for p in sig.parameters.values() if p.name != "apply_default_classifications"])
+        app.command("create")(create_cmd)
 
     if has_update:
 

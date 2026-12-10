@@ -63,6 +63,16 @@ dualentry invoices create --file invoice.json
 dualentry journal-entries list --start-date 2025-01-01 --end-date 2025-03-31 --format json
 ```
 
+### Narrow a list with the API's filters
+
+```bash
+# Each list command offers the filters of its API route; see them with --help
+dualentry invoices list --help
+
+# ID filters take comma-separated values; other list filters repeat the flag
+dualentry invoices list --company 3 --transaction-currency USD --transaction-currency EUR --format json
+```
+
 ### Attach a receipt to a bill
 
 ```bash

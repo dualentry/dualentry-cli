@@ -5,8 +5,9 @@ from __future__ import annotations
 import typer
 
 from dualentry_cli.cli import HelpfulGroup
-from dualentry_cli.commands import AllPages, EndDate, Format, Limit, Offset, Search, StartDate
+from dualentry_cli.commands import AllPages, EndDate, FilterValues, Format, Limit, Offset, Search, StartDate, with_list_filters
 from dualentry_cli.commands.actions import run_get, run_list
+from dualentry_cli.commands.list_filters import LIST_FILTERS
 
 ApprovalStatus = typer.Option(None, "--approval-status", help="Filter by approval status, e.g. pending")
 
@@ -19,6 +20,7 @@ def add_inbox_commands(app: typer.Typer) -> None:
     app.add_typer(records_app, name="records")
 
     @transactions_app.command("list")
+    @with_list_filters(LIST_FILTERS["inbox/transactions"])
     def transactions_list(
         limit: int = Limit,
         offset: int = Offset,
@@ -30,6 +32,7 @@ def add_inbox_commands(app: typer.Typer) -> None:
         start_date: str | None = StartDate,
         end_date: str | None = EndDate,
         output: str = Format,
+        filter_values: FilterValues | None = None,
     ) -> None:
         """List transactions in the approval inbox."""
         run_list(
@@ -53,6 +56,7 @@ def add_inbox_commands(app: typer.Typer) -> None:
             company_id=company,
             start_date=start_date,
             end_date=end_date,
+            extra=filter_values,
         )
 
     @transactions_app.command("get")
@@ -65,6 +69,7 @@ def add_inbox_commands(app: typer.Typer) -> None:
         run_get(f"/inbox/transactions/{record_id}/", resource="inbox-transaction", output=output, params={"transaction_type": transaction_type})
 
     @records_app.command("list")
+    @with_list_filters(LIST_FILTERS["inbox/records"])
     def records_list(
         limit: int = Limit,
         offset: int = Offset,
@@ -73,6 +78,7 @@ def add_inbox_commands(app: typer.Typer) -> None:
         record_type: str | None = typer.Option(None, "--record-type", help="Filter by record type, e.g. vendor"),
         approval_status: str | None = ApprovalStatus,
         output: str = Format,
+        filter_values: FilterValues | None = None,
     ) -> None:
         """List records in the approval inbox."""
         run_list(
@@ -86,6 +92,7 @@ def add_inbox_commands(app: typer.Typer) -> None:
             search=search,
             record_type=record_type,
             approval_status=approval_status,
+            extra=filter_values,
         )
 
     @records_app.command("get")

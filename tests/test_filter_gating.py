@@ -45,12 +45,12 @@ EXPECTED_FILTERS = {
     "items": {"search", "status"} | SYNC,
     "companies": {"search"} | SYNC,
     "classifications": {"search"} | SYNC,
-    "custom-fields": {"search"} | SYNC,
+    "custom-fields": {"search", "company"} | SYNC,
     "product-tax-codes": {"search"} | SYNC,
     "vat-rates": set(),
-    "recurring/invoices": {"search", "company"} | SYNC,
-    "recurring/bills": {"search", "company"} | SYNC,
-    "recurring/journal-entries": {"search", "company"} | SYNC,
+    "recurring/invoices": {"search", "status", "company"} | SYNC,
+    "recurring/bills": {"search", "status", "company"} | SYNC,
+    "recurring/journal-entries": {"search", "status", "company"} | SYNC,
     "contracts": TXN_CUSTOMER,
     "budgets": {"search", "status", "company", "ordering"},
     "workflows": {"search", "company", "ordering"},
@@ -127,11 +127,10 @@ class TestUnsupportedFlagsRejected:
         assert f"does not support {alias}" in _plain(result.output)
         mock_get_client.get.assert_not_called()
 
-    def test_recurring_rejects_status(self, mock_get_client):
+    def test_recurring_status_sends_record_status(self, mock_get_client):
         result = runner.invoke(app, ["recurring", "invoices", "list", "--status", "posted"])
-        assert result.exit_code != 0
-        assert "--status" in _plain(result.output)
-        mock_get_client.get.assert_not_called()
+        assert result.exit_code == 0, result.output
+        mock_get_client.get.assert_called_once_with("/recurring/invoices/", params={"record_status": "posted", "limit": 20, "offset": 0})
 
 
 class TestSupportedFiltersStillForwarded:

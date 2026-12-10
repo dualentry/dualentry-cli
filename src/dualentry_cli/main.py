@@ -17,6 +17,7 @@ from dualentry_cli.commands.fixed_assets import add_fixed_asset_commands
 from dualentry_cli.commands.gst_tax_rates import app as gst_tax_rates_app
 from dualentry_cli.commands.ije_extras import IJE_CHECKS, IJE_ONLINE_EXTRA_CHECKS, IJE_TEMPLATE
 from dualentry_cli.commands.inbox import add_inbox_commands
+from dualentry_cli.commands.list_filters import LIST_FILTERS
 from dualentry_cli.commands.paper_checks import add_paper_check_commands
 from dualentry_cli.commands.statistical_journals import app as statistical_journals_app
 from dualentry_cli.commands.webhooks import app as webhooks_app
@@ -41,17 +42,80 @@ TXN_ALL_PARTIES = TXN | {"customer", "vendor"}
 
 # Custom-formatted resources (use factory - output.py handles formatting via resource name)
 app.add_typer(
-    make_resource_app("invoices", "invoice", "invoices", has_number=True, has_patch=True, has_attachments=True, has_replace_attachments=True, filters=TXN_CUSTOMER), name="invoices"
+    make_resource_app(
+        "invoices",
+        "invoice",
+        "invoices",
+        has_number=True,
+        has_patch=True,
+        has_attachments=True,
+        has_replace_attachments=True,
+        extra_filters=LIST_FILTERS["invoices"],
+        has_default_classifications=True,
+        filters=TXN_CUSTOMER,
+    ),
+    name="invoices",
 )
-app.add_typer(make_resource_app("bills", "bill", "bills", has_number=True, has_patch=True, has_attachments=True, filters=TXN_VENDOR), name="bills")
+app.add_typer(
+    make_resource_app(
+        "bills", "bill", "bills", has_number=True, has_patch=True, has_attachments=True, extra_filters=LIST_FILTERS["bills"], has_default_classifications=True, filters=TXN_VENDOR
+    ),
+    name="bills",
+)
 app.add_typer(accounts_app, name="accounts")  # Accounts has custom filtering (no status/date filters)
 
 # Money-in
-app.add_typer(make_resource_app("sales orders", "sales-order", "sales-orders", has_number=True, has_attachments=True, filters=TXN_CUSTOMER), name="sales-orders")
-app.add_typer(make_resource_app("customer payments", "customer-payment", "customer-payments", has_number=True, has_patch=True, filters=TXN_CUSTOMER), name="customer-payments")
-app.add_typer(make_resource_app("customer credits", "customer-credit", "customer-credits", has_number=True, has_patch=True, filters=TXN_CUSTOMER), name="customer-credits")
 app.add_typer(
-    make_resource_app("customer prepayments", "customer-prepayment", "customer-prepayments", has_number=True, has_patch=True, has_attachments=True, filters=TXN_CUSTOMER),
+    make_resource_app(
+        "sales orders",
+        "sales-order",
+        "sales-orders",
+        has_number=True,
+        has_attachments=True,
+        extra_filters=LIST_FILTERS["sales-orders"],
+        has_default_classifications=True,
+        filters=TXN_CUSTOMER,
+    ),
+    name="sales-orders",
+)
+app.add_typer(
+    make_resource_app(
+        "customer payments",
+        "customer-payment",
+        "customer-payments",
+        has_number=True,
+        has_patch=True,
+        extra_filters=LIST_FILTERS["customer-payments"],
+        has_default_classifications=True,
+        filters=TXN_CUSTOMER,
+    ),
+    name="customer-payments",
+)
+app.add_typer(
+    make_resource_app(
+        "customer credits",
+        "customer-credit",
+        "customer-credits",
+        has_number=True,
+        has_patch=True,
+        extra_filters=LIST_FILTERS["customer-credits"],
+        has_default_classifications=True,
+        filters=TXN_CUSTOMER,
+    ),
+    name="customer-credits",
+)
+app.add_typer(
+    make_resource_app(
+        "customer prepayments",
+        "customer-prepayment",
+        "customer-prepayments",
+        has_number=True,
+        has_patch=True,
+        has_attachments=True,
+        extra_filters=LIST_FILTERS["customer-prepayments"],
+        has_default_classifications=True,
+        filters=TXN_CUSTOMER,
+    ),
     name="customer-prepayments",
 )
 app.add_typer(
@@ -62,37 +126,158 @@ app.add_typer(
         has_number=True,
         has_patch=True,
         has_attachments=True,
+        extra_filters=LIST_FILTERS["customer-prepayment-applications"],
+        has_default_classifications=True,
         filters=TXN_CUSTOMER,
     ),
     name="customer-prepayment-applications",
 )
 app.add_typer(
-    make_resource_app("customer deposits", "customer-deposit", "customer-deposits", has_number=True, has_attachments=True, filters=TXN_CUSTOMER), name="customer-deposits"
+    make_resource_app(
+        "customer deposits",
+        "customer-deposit",
+        "customer-deposits",
+        has_number=True,
+        has_attachments=True,
+        extra_filters=LIST_FILTERS["customer-deposits"],
+        has_default_classifications=True,
+        filters=TXN_CUSTOMER,
+    ),
+    name="customer-deposits",
 )
-app.add_typer(make_resource_app("customer refunds", "customer-refund", "customer-refunds", has_number=True, has_attachments=True, filters=TXN_CUSTOMER), name="customer-refunds")
-app.add_typer(make_resource_app("cash sales", "cash-sale", "cash-sales", has_number=True, has_attachments=True, filters=TXN_CUSTOMER), name="cash-sales")
+app.add_typer(
+    make_resource_app(
+        "customer refunds",
+        "customer-refund",
+        "customer-refunds",
+        has_number=True,
+        has_attachments=True,
+        extra_filters=LIST_FILTERS["customer-refunds"],
+        has_default_classifications=True,
+        filters=TXN_CUSTOMER,
+    ),
+    name="customer-refunds",
+)
+app.add_typer(
+    make_resource_app(
+        "cash sales",
+        "cash-sale",
+        "cash-sales",
+        has_number=True,
+        has_attachments=True,
+        extra_filters=LIST_FILTERS["cash-sales"],
+        has_default_classifications=True,
+        filters=TXN_CUSTOMER,
+    ),
+    name="cash-sales",
+)
 
 # Money-out
-app.add_typer(make_resource_app("purchase orders", "purchase-order", "purchase-orders", has_number=True, has_attachments=True, filters=TXN_VENDOR), name="purchase-orders")
 app.add_typer(
-    make_resource_app("vendor payments", "vendor-payment", "vendor-payments", has_number=True, has_patch=True, has_attachments=True, filters=TXN_VENDOR), name="vendor-payments"
+    make_resource_app(
+        "purchase orders",
+        "purchase-order",
+        "purchase-orders",
+        has_number=True,
+        has_attachments=True,
+        extra_filters=LIST_FILTERS["purchase-orders"],
+        has_default_classifications=True,
+        filters=TXN_VENDOR,
+    ),
+    name="purchase-orders",
 )
-app.add_typer(make_resource_app("vendor credits", "vendor-credit", "vendor-credits", has_number=True, filters=TXN_VENDOR), name="vendor-credits")
-app.add_typer(make_resource_app("vendor prepayments", "vendor-prepayment", "vendor-prepayments", has_number=True, filters=TXN_VENDOR), name="vendor-prepayments")
 app.add_typer(
-    make_resource_app("vendor prepayment applications", "vendor-prepayment-application", "vendor-prepayment-applications", has_number=True, filters=TXN_VENDOR),
+    make_resource_app(
+        "vendor payments",
+        "vendor-payment",
+        "vendor-payments",
+        has_number=True,
+        has_patch=True,
+        has_attachments=True,
+        extra_filters=LIST_FILTERS["vendor-payments"],
+        has_default_classifications=True,
+        filters=TXN_VENDOR,
+    ),
+    name="vendor-payments",
+)
+app.add_typer(
+    make_resource_app(
+        "vendor credits", "vendor-credit", "vendor-credits", has_number=True, extra_filters=LIST_FILTERS["vendor-credits"], has_default_classifications=True, filters=TXN_VENDOR
+    ),
+    name="vendor-credits",
+)
+app.add_typer(
+    make_resource_app(
+        "vendor prepayments",
+        "vendor-prepayment",
+        "vendor-prepayments",
+        has_number=True,
+        extra_filters=LIST_FILTERS["vendor-prepayments"],
+        has_default_classifications=True,
+        filters=TXN_VENDOR,
+    ),
+    name="vendor-prepayments",
+)
+app.add_typer(
+    make_resource_app(
+        "vendor prepayment applications",
+        "vendor-prepayment-application",
+        "vendor-prepayment-applications",
+        has_number=True,
+        extra_filters=LIST_FILTERS["vendor-prepayment-applications"],
+        has_default_classifications=True,
+        filters=TXN_VENDOR,
+    ),
     name="vendor-prepayment-applications",
 )
-app.add_typer(make_resource_app("vendor refunds", "vendor-refund", "vendor-refunds", has_number=True, has_attachments=True, filters=TXN_VENDOR), name="vendor-refunds")
-app.add_typer(make_resource_app("direct expenses", "direct-expense", "direct-expenses", has_number=True, has_attachments=True, filters=TXN_VENDOR), name="direct-expenses")
+app.add_typer(
+    make_resource_app(
+        "vendor refunds",
+        "vendor-refund",
+        "vendor-refunds",
+        has_number=True,
+        has_attachments=True,
+        extra_filters=LIST_FILTERS["vendor-refunds"],
+        has_default_classifications=True,
+        filters=TXN_VENDOR,
+    ),
+    name="vendor-refunds",
+)
+app.add_typer(
+    make_resource_app(
+        "direct expenses",
+        "direct-expense",
+        "direct-expenses",
+        has_number=True,
+        has_attachments=True,
+        extra_filters=LIST_FILTERS["direct-expenses"],
+        has_default_classifications=True,
+        filters=TXN_VENDOR,
+    ),
+    name="direct-expenses",
+)
 
 # Accounting
 app.add_typer(
-    make_resource_app("journal entries", "journal-entry", "journal-entries", has_number=True, has_attachments=True, filters=TXN_ALL_PARTIES | {"adjusting_entry"}),
+    make_resource_app(
+        "journal entries",
+        "journal-entry",
+        "journal-entries",
+        has_number=True,
+        has_attachments=True,
+        extra_filters=LIST_FILTERS["journal-entries"],
+        has_default_classifications=True,
+        filters=TXN_ALL_PARTIES | {"adjusting_entry"},
+    ),
     name="journal-entries",
 )
 app.add_typer(statistical_journals_app, name="statistical-journals")
-app.add_typer(make_resource_app("bank transfers", "bank-transfer", "bank-transfers", has_number=True, filters=TXN), name="bank-transfers")
+app.add_typer(
+    make_resource_app(
+        "bank transfers", "bank-transfer", "bank-transfers", has_number=True, extra_filters=LIST_FILTERS["bank-transfers"], has_default_classifications=True, filters=TXN
+    ),
+    name="bank-transfers",
+)
 fixed_assets_app = make_resource_app(
     "fixed assets",
     "fixed-asset",
@@ -101,6 +286,7 @@ fixed_assets_app = make_resource_app(
     has_patch=True,
     has_delete=True,
     delete_archives=True,
+    extra_filters=LIST_FILTERS["fixed-assets"],
     filters={"search", "status", "company", "customer", "vendor"} | SYNC,
 )
 add_fixed_asset_commands(fixed_assets_app)
@@ -108,38 +294,93 @@ app.add_typer(fixed_assets_app, name="fixed-assets")
 app.add_typer(make_resource_app("depreciation books", "depreciation-book", "depreciation-books", has_create=False, has_update=False, filters=UPDATED), name="depreciation-books")
 
 # Entities
-app.add_typer(make_resource_app("customers", "customer", "customers", has_patch=True, has_delete=True, filters={"search", "status", "company"} | SYNC), name="customers")
-app.add_typer(make_resource_app("vendors", "vendor", "vendors", has_patch=True, has_delete=True, filters=TXN), name="vendors")
-app.add_typer(make_resource_app("items", "item", "items", has_patch=True, has_delete=True, delete_archives=True, filters={"search", "status"} | SYNC), name="items")
-app.add_typer(make_resource_app("companies", "company", "companies", has_create=False, has_update=False, filters={"search"} | SYNC), name="companies")
-app.add_typer(make_resource_app("classifications", "classification", "classifications", has_patch=True, has_delete=True, filters={"search"} | SYNC), name="classifications")
-app.add_typer(classifications_lines_app, name="classifications-lines")  # List-only, with line-specific filters
-app.add_typer(make_resource_app("custom fields", "custom-field", "custom-fields", has_delete=True, filters={"search"} | SYNC), name="custom-fields")
-app.add_typer(make_resource_app("product tax codes", "product-tax-code", "product-tax-codes", has_delete=True, filters={"search"} | SYNC), name="product-tax-codes")
 app.add_typer(
-    make_resource_app("VAT rates", "vat-rate", "vat-rates", has_create=False, has_update=False, filters=set()),
+    make_resource_app(
+        "customers", "customer", "customers", has_patch=True, has_delete=True, extra_filters=LIST_FILTERS["customers"], filters={"search", "status", "company"} | SYNC
+    ),
+    name="customers",
+)
+app.add_typer(make_resource_app("vendors", "vendor", "vendors", has_patch=True, has_delete=True, extra_filters=LIST_FILTERS["vendors"], filters=TXN), name="vendors")
+app.add_typer(
+    make_resource_app("items", "item", "items", has_patch=True, has_delete=True, delete_archives=True, extra_filters=LIST_FILTERS["items"], filters={"search", "status"} | SYNC),
+    name="items",
+)
+app.add_typer(
+    make_resource_app("companies", "company", "companies", has_create=False, has_update=False, extra_filters=LIST_FILTERS["companies"], filters={"search"} | SYNC), name="companies"
+)
+app.add_typer(
+    make_resource_app(
+        "classifications", "classification", "classifications", has_patch=True, has_delete=True, extra_filters=LIST_FILTERS["classifications"], filters={"search"} | SYNC
+    ),
+    name="classifications",
+)
+app.add_typer(classifications_lines_app, name="classifications-lines")  # List-only, with line-specific filters
+app.add_typer(
+    make_resource_app("custom fields", "custom-field", "custom-fields", has_delete=True, extra_filters=LIST_FILTERS["custom-fields"], filters={"search", "company"} | SYNC),
+    name="custom-fields",
+)
+app.add_typer(
+    make_resource_app("product tax codes", "product-tax-code", "product-tax-codes", has_delete=True, extra_filters=LIST_FILTERS["product-tax-codes"], filters={"search"} | SYNC),
+    name="product-tax-codes",
+)
+app.add_typer(
+    make_resource_app("VAT rates", "vat-rate", "vat-rates", has_create=False, has_update=False, extra_filters=LIST_FILTERS["vat-rates"], filters=set()),
     name="vat-rates",
 )
 app.add_typer(gst_tax_rates_app, name="gst-tax-rates")  # Read-only, with country and treatment filters
 
 # Recurring
 recurring_app = typer.Typer(help="Manage recurring records", no_args_is_help=True, cls=HelpfulGroup)
-RECURRING_FILTERS = {"search", "company"} | SYNC
-recurring_app.add_typer(make_resource_app("recurring invoices", "recurring-invoice", "recurring/invoices", has_delete=True, filters=RECURRING_FILTERS), name="invoices")
-recurring_app.add_typer(make_resource_app("recurring bills", "recurring-bill", "recurring/bills", has_delete=True, filters=RECURRING_FILTERS), name="bills")
+RECURRING_FILTERS = {"search", "status", "company"} | SYNC
 recurring_app.add_typer(
-    make_resource_app("recurring journal entries", "recurring-journal-entry", "recurring/journal-entries", has_delete=True, filters=RECURRING_FILTERS),
+    make_resource_app(
+        "recurring invoices",
+        "recurring-invoice",
+        "recurring/invoices",
+        has_delete=True,
+        extra_filters=LIST_FILTERS["recurring/invoices"],
+        has_default_classifications=True,
+        filters=RECURRING_FILTERS,
+    ),
+    name="invoices",
+)
+recurring_app.add_typer(
+    make_resource_app(
+        "recurring bills",
+        "recurring-bill",
+        "recurring/bills",
+        has_delete=True,
+        extra_filters=LIST_FILTERS["recurring/bills"],
+        has_default_classifications=True,
+        filters=RECURRING_FILTERS,
+    ),
+    name="bills",
+)
+recurring_app.add_typer(
+    make_resource_app(
+        "recurring journal entries",
+        "recurring-journal-entry",
+        "recurring/journal-entries",
+        has_delete=True,
+        extra_filters=LIST_FILTERS["recurring/journal-entries"],
+        has_default_classifications=True,
+        filters=RECURRING_FILTERS,
+    ),
     name="journal-entries",
 )
 app.add_typer(recurring_app, name="recurring")
 
 # Other
 # Contracts name their status filter `status`, not `record_status`.
-contracts_app = make_resource_app("contracts", "contract", "contracts", has_patch=True, filters=TXN_CUSTOMER, status_param="status")
+contracts_app = make_resource_app(
+    "contracts", "contract", "contracts", has_patch=True, extra_filters=LIST_FILTERS["contracts"], has_default_classifications=True, filters=TXN_CUSTOMER, status_param="status"
+)
 add_contract_commands(contracts_app)
 app.add_typer(contracts_app, name="contracts")
 app.add_typer(make_resource_app("budgets", "budget", "budgets", has_create=False, has_update=False, filters={"search", "status", "company", "ordering"}), name="budgets")
-workflows_app = make_resource_app("workflows", "workflow", "workflows", has_create=False, has_update=False, filters={"search", "company", "ordering"})
+workflows_app = make_resource_app(
+    "workflows", "workflow", "workflows", has_create=False, has_update=False, extra_filters=LIST_FILTERS["workflows"], filters={"search", "company", "ordering"}
+)
 add_workflow_commands(workflows_app)
 app.add_typer(workflows_app, name="workflows")
 app.add_typer(
@@ -149,6 +390,7 @@ app.add_typer(
         "intercompany-journal-entries",
         has_number=True,
         has_post=True,
+        extra_filters=LIST_FILTERS["intercompany-journal-entries"],
         filters=TXN,
         template=IJE_TEMPLATE,
         checks=IJE_CHECKS,
@@ -157,7 +399,15 @@ app.add_typer(
     name="intercompany-journal-entries",
 )
 paper_checks_app = make_resource_app(
-    "paper checks", "paper-check", "paper-checks", has_create=False, has_update=False, has_delete=True, delete_archives=True, filters=(TXN_ALL_PARTIES - UPDATED)
+    "paper checks",
+    "paper-check",
+    "paper-checks",
+    has_create=False,
+    has_update=False,
+    has_delete=True,
+    delete_archives=True,
+    extra_filters=LIST_FILTERS["paper-checks"],
+    filters=(TXN_ALL_PARTIES - UPDATED),
 )
 add_paper_check_commands(paper_checks_app)
 app.add_typer(paper_checks_app, name="paper-checks")
