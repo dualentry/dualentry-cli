@@ -9,12 +9,12 @@ from pathlib import Path
 import httpx
 import typer
 
-from dualentry_cli import __version__
+from dualentry_cli import USER_AGENT, __version__
 
 _CACHE_DIR = Path.home() / ".dualentry"
 _UPDATE_CACHE = _CACHE_DIR / ".update_check.json"
 _CHECK_INTERVAL = 86400  # 24 hours
-_TAGS_URL = "https://api.github.com/repos/dualentry/dualentry-cli/git/matching-refs/tags/v"
+_LATEST_RELEASE_URL = "https://api.github.com/repos/dualentry/dualentry-cli/releases/latest"
 
 
 def _read_cache() -> dict:
@@ -32,25 +32,20 @@ def _write_cache(data: dict) -> None:
 
 
 def _fetch_latest_version() -> str | None:
-    """Fetch the highest v* tag of the CLI repository from the GitHub API."""
+    """Fetch the version of the latest published release from the GitHub API."""
     try:
         response = httpx.get(
-            _TAGS_URL,
+            _LATEST_RELEASE_URL,
             timeout=5.0,
-            headers={"Accept": "application/vnd.github+json", "User-Agent": f"dualentry-cli/{__version__}"},
+            headers={"Accept": "application/vnd.github+json", "User-Agent": USER_AGENT},
         )
         if response.status_code != httpx.codes.OK:
             return None
         data = response.json()
-        if not isinstance(data, list):
-            return None
-        tags = [item["ref"].removeprefix("refs/tags/v") for item in data if isinstance(item, dict) and isinstance(item.get("ref"), str) and item["ref"].startswith("refs/tags/v")]
-        if not tags:
-            return None
-        tags.sort(key=lambda v: [int(x) for x in v.split(".")], reverse=True)
-        return tags[0]
     except (httpx.HTTPError, ValueError):
         return None
+    tag = data.get("tag_name") if isinstance(data, dict) else None
+    return tag.removeprefix("v") if isinstance(tag, str) and tag.startswith("v") else None
 
 
 def check_for_updates() -> None:

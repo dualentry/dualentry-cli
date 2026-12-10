@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- The update check reads release tags over HTTPS instead of running git
+- The update check reads the latest release over HTTPS instead of running git
 - Add commands for inventory adjustments, fulfillments, receipts and transfers, locations, units of measure, quotes, ownership recognitions, projects, contract templates, amortizable assets, amortizations, allocation schedules, accrual templates, fixed asset classes, books, nexuses, withholding tax rates and remittances, terms, payment methods and paper check templates. Each offers the operations its API route has, for example `quotes list|get|create|update|patch` and `books list|get`
 - Add `currencies list`, `exchange-rates list` and `period-locks list`. `exchange-rates list` needs `--base-currency`, `--transaction-currency`, and `--effective-date` or both `--start-date` and `--end-date`
 - Add `workflows approvers list|get`
