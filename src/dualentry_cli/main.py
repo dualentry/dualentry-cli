@@ -11,6 +11,7 @@ from dualentry_cli.commands.accounts import app as accounts_app
 from dualentry_cli.commands.bank_connections import app as bank_connections_app
 from dualentry_cli.commands.bank_match import app as bank_match_app
 from dualentry_cli.commands.classifications_lines import app as classifications_lines_app
+from dualentry_cli.commands.companies import add_company_commands
 from dualentry_cli.commands.contracts import add_contract_commands
 from dualentry_cli.commands.export_jobs import app as export_jobs_app
 from dualentry_cli.commands.extra_filters import ROUTE_TO_EXTRA_FILTERS
@@ -18,9 +19,12 @@ from dualentry_cli.commands.fixed_assets import add_fixed_asset_commands
 from dualentry_cli.commands.gst_tax_rates import app as gst_tax_rates_app
 from dualentry_cli.commands.ije_extras import IJE_CHECKS, IJE_ONLINE_EXTRA_CHECKS, IJE_TEMPLATE
 from dualentry_cli.commands.inbox import add_inbox_commands
+from dualentry_cli.commands.merge import add_merge_command
 from dualentry_cli.commands.paper_checks import add_paper_check_commands
 from dualentry_cli.commands.statistical_journals import app as statistical_journals_app
+from dualentry_cli.commands.taxes import app as taxes_app
 from dualentry_cli.commands.webhooks import app as webhooks_app
+from dualentry_cli.commands.withholding_tax import app as withholding_tax_app
 from dualentry_cli.commands.workflows import add_workflow_commands
 from dualentry_cli.config import Config
 
@@ -337,23 +341,25 @@ app.add_typer(fixed_assets_app, name="fixed-assets")
 app.add_typer(make_resource_app("depreciation books", "depreciation-book", "depreciation-books", has_create=False, has_update=False, filters=UPDATED), name="depreciation-books")
 
 # Entities
-app.add_typer(
-    make_resource_app(
-        "customers", "customer", "customers", has_patch=True, has_delete=True, extra_filters=ROUTE_TO_EXTRA_FILTERS["customers"], filters={"search", "status", "company"} | SYNC
-    ),
-    name="customers",
+customers_app = make_resource_app(
+    "customers", "customer", "customers", has_patch=True, has_delete=True, extra_filters=ROUTE_TO_EXTRA_FILTERS["customers"], filters={"search", "status", "company"} | SYNC
 )
-app.add_typer(make_resource_app("vendors", "vendor", "vendors", has_patch=True, has_delete=True, extra_filters=ROUTE_TO_EXTRA_FILTERS["vendors"], filters=TXN), name="vendors")
+add_merge_command(customers_app, party="customer")
+app.add_typer(customers_app, name="customers")
+vendors_app = make_resource_app("vendors", "vendor", "vendors", has_patch=True, has_delete=True, extra_filters=ROUTE_TO_EXTRA_FILTERS["vendors"], filters=TXN)
+add_merge_command(vendors_app, party="vendor")
+app.add_typer(vendors_app, name="vendors")
 app.add_typer(
     make_resource_app(
         "items", "item", "items", has_patch=True, has_delete=True, delete_archives=True, extra_filters=ROUTE_TO_EXTRA_FILTERS["items"], filters={"search", "status"} | SYNC
     ),
     name="items",
 )
-app.add_typer(
-    make_resource_app("companies", "company", "companies", has_create=False, has_update=False, extra_filters=ROUTE_TO_EXTRA_FILTERS["companies"], filters={"search"} | SYNC),
-    name="companies",
+companies_app = make_resource_app(
+    "companies", "company", "companies", has_create=False, has_update=False, extra_filters=ROUTE_TO_EXTRA_FILTERS["companies"], filters={"search"} | SYNC
 )
+add_company_commands(companies_app)
+app.add_typer(companies_app, name="companies")
 app.add_typer(
     make_resource_app(
         "classifications", "classification", "classifications", has_patch=True, has_delete=True, extra_filters=ROUTE_TO_EXTRA_FILTERS["classifications"], filters={"search"} | SYNC
@@ -769,6 +775,8 @@ app.add_typer(bank_match_app, name="bank-match")
 app.add_typer(bank_connections_app, name="bank-connections")
 app.add_typer(export_jobs_app, name="export-jobs")
 app.add_typer(webhooks_app, name="webhooks")
+app.add_typer(taxes_app, name="taxes")
+app.add_typer(withholding_tax_app, name="withholding-tax")
 
 
 def version_callback(value: bool):

@@ -101,6 +101,16 @@ def get_export_job(
     run_get(f"/export-jobs/{job_id}/", resource="export-job", output=output)
 
 
+@app.command("latest")
+def latest_export_job(
+    integration_id: int | None = typer.Option(None, "--integration-id", help="Destination integration ID; omit when the organization has one destination"),
+    output: str = Format,
+):
+    """Get the most recent completed export job of a destination, the last good snapshot."""
+    params = {"integration_id": integration_id} if integration_id is not None else None
+    run_get("/export-jobs/latest/", resource="export-job", output=output, params=params)
+
+
 @app.command("wait")
 def wait_export_job(
     job_id: int = typer.Argument(help="Export job ID to poll until finished"),

@@ -8,6 +8,11 @@
 - Add `vat-rates create` and `vat-rates patch`
 - Add `add-attachments` to customer credits, customer payments, vendor credits, vendor prepayments and vendor prepayment applications
 - Add `lines <number>` to the 21 transaction types whose API lists the lines of one record, such as `invoices lines 318 --all`
+- Add `customers merge` and `vendors merge`. `--target` names the record that stays and `--source` each duplicate; `--file` can hold `field_sources` and `custom_field_sources`. A merge cannot be undone
+- Add `contracts preview-schedule --file contract.json`, with `--include-tax`, to preview the billing and revenue schedules without saving the contract
+- Add `contracts milestones list|complete` and `contracts terminations list|get|create|delete`. `delete` archives the termination and reverses its entries
+- Add `companies payment-instructions <company id>`, `export-jobs latest`, `bank-match populate`, `taxes calculate --file` and `withholding-tax open-items --company <id>`
+- Fix the `--all` resume hint of `contracts change-orders list`, which put the contract ID before the subcommand
 - `lines` shows a table of the line fields that matter for each record type: description, item, location, account, the document a payment applies to, quantity, rate, debit, credit, value and amount. A column shows only when a line on the page has a value in it. `--format json` still returns every field
 - Add `invoices pdf` and `customer-credits pdf`, which save the record PDF to the file that `--output` names
 - Add `invoices send`, `quotes send`, `amortizable-assets terminate`, `ownership-recognitions reverse` and `allocation-schedules run`. `--file` holds the request body; `allocation-schedules run` requires it, and the others send `{}` without it

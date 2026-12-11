@@ -179,6 +179,22 @@ ROUTE_TO_EXTRA_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         timestamp("updated_after", help_text="Updated at or after this ISO 8601 timestamp (with timezone)"),
         timestamp("updated_before", help_text="Updated at or before this ISO 8601 timestamp (with timezone)"),
     ),
+    "contracts/{contract_id}/milestones": (
+        timestamp("updated_after", help_text="Updated at or after this ISO 8601 timestamp (with timezone)"),
+        timestamp("updated_before", help_text="Updated at or before this ISO 8601 timestamp (with timezone)"),
+    ),
+    "contracts/{contract_id}/terminations": (
+        values("code"),
+        ids("company_id"),
+        text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
+        text("end_date", help_text="Filter to date (YYYY-MM-DD)"),
+        ids("id"),
+        ids("number"),
+        text("ordering", help_text="Sort by an API field; prefix with - for descending, e.g. -updated_at"),
+        text("start_date", help_text="Filter from date (YYYY-MM-DD)"),
+        timestamp("updated_after", help_text="Updated at or after this ISO 8601 timestamp (with timezone)"),
+        timestamp("updated_before", help_text="Updated at or before this ISO 8601 timestamp (with timezone)"),
+    ),
     "currencies": (
         boolean("is_active"),
         values("codes"),
@@ -622,6 +638,13 @@ ROUTE_TO_EXTRA_FILTERS: dict[str, tuple[ListFilter, ...]] = {
         ids("tax_agency_id"),
         ids("liability_account_id"),
         ids("number"),
+    ),
+    "withholding-tax/open-items": (
+        text("liability_account_id"),
+        text("tax_agency_id"),
+        text("withholding_tax_rate_id"),
+        text("date_from", help_text="Bills, expenses and credits dated on or after this date (YYYY-MM-DD)"),
+        text("date_to", help_text="Bills, expenses and credits dated on or before this date (YYYY-MM-DD)"),
     ),
     "workflows": (
         text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),

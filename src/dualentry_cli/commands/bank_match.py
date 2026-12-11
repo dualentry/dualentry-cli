@@ -31,6 +31,17 @@ def status_counts(output: str = Format):
     run_get("/bank-match/status-counts/", resource="bank-match", output=output)
 
 
+@app.command("populate")
+def populate(output: str = Format):
+    """
+    Start a refresh of the bank-match suggestions.
+
+    Suggestions already refresh every five minutes, so this is not required.
+    Watch the progress with `status-counts`, then read `suggestions list`.
+    """
+    run_post("/bank-match/populate/", resource="bank-match", output=output)
+
+
 @suggestions_app.command("list")
 def list_suggestions(
     limit: int = Limit,

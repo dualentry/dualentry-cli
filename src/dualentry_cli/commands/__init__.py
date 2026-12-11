@@ -383,6 +383,7 @@ def _resume_all_command(
     filters: Mapping[str, object],
     flags: Mapping[str, ResumeFlag] = _FILTER_CLI_FLAGS,
     extra: FilterValues | None = None,
+    command: Sequence[str] | None = None,
 ) -> str:
     """
     Build a copy-paste dualentry list --all command that continues from next_offset.
@@ -393,12 +394,13 @@ def _resume_all_command(
         filters: The filter kwargs the truncated run used.
         flags: How each filter kwarg is spelled on the command line.
         extra: The declared list filters the truncated run used.
+        command: The CLI words of a list command whose path is not its API path, such as a nested route.
 
     Returns:
         A shell-quoted command line.
 
     """
-    parts = ["dualentry", *path.split("/"), "list", "--all", "--offset", str(next_offset)]
+    parts = ["dualentry", *(command or [*path.split("/"), "list"]), "--all", "--offset", str(next_offset)]
     for key, flag in flags.items():
         value = filters.get(key)
         if value is not None:
@@ -419,9 +421,10 @@ def _warn_all_truncated(
     flags: Mapping[str, ResumeFlag] = _FILTER_CLI_FLAGS,
     resume: str | None = None,
     extra: FilterValues | None = None,
+    command: Sequence[str] | None = None,
 ) -> None:
     """Warn that `--all` hit the page limit; `resume` overrides the rebuilt list command."""
-    cmd = resume or _resume_all_command(path, next_offset, filters, flags, extra)
+    cmd = resume or _resume_all_command(path, next_offset, filters, flags, extra, command)
     typer.secho(
         f"Warning: reached {fetched_through} of {total} items; stopped at the {_MAX_PAGES}-page limit.\nTo continue, re-run with the same filters:\n  {cmd}",
         fg=typer.colors.YELLOW,
@@ -440,6 +443,7 @@ def _do_list(
     output: str,
     resume_flags: Mapping[str, ResumeFlag] = _FILTER_CLI_FLAGS,
     extra: FilterValues | None = None,
+    command: Sequence[str] | None = None,
     **filters,
 ) -> None:
     """Shared list logic for all resources."""
@@ -464,6 +468,7 @@ def _do_list(
             filters=filters,
             flags=resume_flags,
             extra=extra,
+            command=command,
         )
 
 

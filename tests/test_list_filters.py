@@ -19,9 +19,14 @@ ROUTE_ARGV = {
     "webhooks/{webhook_uuid}/deliveries": ["webhooks", "deliveries", WEBHOOK_UUID],
     "workflows/actions": ["workflows", "actions"],
     "exchange_rates": ["exchange-rates", "list"],
+    "contracts/{contract_id}/milestones": ["contracts", "milestones", "list", "5"],
+    "contracts/{contract_id}/terminations": ["contracts", "terminations", "list", "5"],
+    "withholding-tax/open-items": ["withholding-tax", "open-items", "--company", "1"],
 }
 ROUTE_PATH = {
     "contracts/{contract_id}/change-orders": "/contracts/5/change-orders/",
+    "contracts/{contract_id}/milestones": "/contracts/5/milestones/",
+    "contracts/{contract_id}/terminations": "/contracts/5/terminations/",
     "webhooks/{webhook_uuid}/deliveries": f"/webhooks/{WEBHOOK_UUID}/deliveries/",
 }
 SAMPLE = {

@@ -30,7 +30,6 @@ def test_stale_command_is_not_registered(resource: str, command: str):
 @pytest.mark.parametrize(
     "resource",
     [
-        "companies",
         "budgets",
         "depreciation-books",
         "books",
@@ -56,6 +55,7 @@ def test_paper_checks_offers_its_print_actions():
         ("vat-rates", {"list", "get", "create", "patch", "import"}),
         ("nexuses", {"list", "get", "create", "patch"}),
         ("currencies", {"list", "toggle"}),
+        ("companies", {"list", "get", "payment-instructions"}),
         ("exchange-rates", {"list"}),
         ("period-locks", {"list"}),
         ("amortizations", {"list", "get", "get-number", "get-id", "delete"}),

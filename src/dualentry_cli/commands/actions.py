@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import typer
@@ -43,6 +43,7 @@ def run_list(
     all_pages: bool,
     output: str,
     resume_flags: Mapping[str, ResumeFlag] = _FILTER_CLI_FLAGS,
+    command: Sequence[str] | None = None,
     **filters,
 ) -> None:
     from dualentry_cli.main import get_client
@@ -56,6 +57,7 @@ def run_list(
         all_pages=all_pages,
         output=output,
         resume_flags=resume_flags,
+        command=command,
         **filters,
     )
 

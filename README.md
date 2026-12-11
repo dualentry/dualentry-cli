@@ -133,7 +133,7 @@ dualentry webhooks update 3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b --active
 | **Accounting** | Journal Entries, Bank Transfers, Fixed Assets, Depreciation, Amortizable Assets, Amortizations, Allocation Schedules, Accrual Templates, Books, Period Locks, Currencies, Exchange Rates |
 | **Inventory** | Inventory Adjustments, Fulfillments, Receipts, Transfers, Ownership Recognitions |
 | **Master Data** | Customers, Vendors, Items, Accounts, Classifications, Classification Lines, Locations, Units of Measure, Projects, Terms, Payment Methods, Fixed Asset Classes, Paper Check Templates |
-| **Tax** | VAT Rates, GST Tax Rates, Product Tax Codes, Nexuses, Withholding Tax Rates, Withholding Tax Remittances |
+| **Tax** | VAT Rates, GST Tax Rates, Product Tax Codes, Nexuses, Withholding Tax Rates, Withholding Tax Remittances, Withholding Tax Open Items, Tax Calculation |
 | **Automation** | Recurring Invoices, Recurring Bills, Workflows, Contracts, Contract Templates |
 | **Close Management** | Bank Match |
 | **Bank Feeds** | Bank Connections |
