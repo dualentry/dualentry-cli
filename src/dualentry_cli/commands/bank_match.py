@@ -8,8 +8,9 @@ from pathlib import Path
 
 import typer
 
-from dualentry_cli.commands import AllPages, Format, Limit, Offset
+from dualentry_cli.commands import AllPages, FilterValues, Format, Limit, Offset, with_list_filters
 from dualentry_cli.commands.actions import load_json_file, make_action_app, run_get, run_list, run_post
+from dualentry_cli.commands.extra_filters import ROUTE_TO_EXTRA_FILTERS
 
 app = make_action_app("Manage bank matches")
 suggestions_app = make_action_app("Manage bank-match suggestions")
@@ -28,6 +29,17 @@ def status_counts(output: str = Format):
     is non-zero.
     """
     run_get("/bank-match/status-counts/", resource="bank-match", output=output)
+
+
+@app.command("populate")
+def populate(output: str = Format):
+    """
+    Start a refresh of the bank-match suggestions.
+
+    Suggestions already refresh every five minutes, so this is not required.
+    Watch the progress with `status-counts`, then read `suggestions list`.
+    """
+    run_post("/bank-match/populate/", resource="bank-match", output=output)
 
 
 @suggestions_app.command("list")
@@ -80,6 +92,7 @@ def get_suggestion(
 
 
 @transactions_app.command("list")
+@with_list_filters(ROUTE_TO_EXTRA_FILTERS["bank-match/bank-transactions"])
 def list_bank_transactions(
     limit: int = Limit,
     offset: int = Offset,
@@ -115,6 +128,7 @@ def list_bank_transactions(
         help="Include expired bank-feed rows (hidden by default)",
     ),
     output: str = Format,
+    filter_values: FilterValues | None = None,
 ):
     """
     List bank-feed transactions.
@@ -134,6 +148,7 @@ def list_bank_transactions(
         date_to=date_to.isoformat() if date_to else None,
         is_posted=is_posted,
         include_expired=True if include_expired else None,
+        extra=filter_values,
     )
 
 

@@ -2,6 +2,26 @@
 
 ## [Unreleased]
 
+- Add commands for inventory adjustments, fulfillments, receipts and transfers, locations, units of measure, quotes, ownership recognitions, projects, contract templates, amortizable assets, amortizations, allocation schedules, accrual templates, fixed asset classes, books, nexuses, withholding tax rates and remittances, terms, payment methods and paper check templates. Each offers the operations its API route has, for example `quotes list|get|create|update|patch` and `books list|get`
+- Add `currencies list`, `exchange-rates list` and `period-locks list`. `exchange-rates list` needs `--base-currency`, `--transaction-currency`, and `--effective-date` or both `--start-date` and `--end-date`
+- Add `workflows approvers list|get`
+- Add `vat-rates create` and `vat-rates patch`
+- Add `add-attachments` to customer credits, customer payments, vendor credits, vendor prepayments and vendor prepayment applications
+- Add `lines <number>` to the 21 transaction types whose API lists the lines of one record, such as `invoices lines 318 --all`
+- Add `customers merge` and `vendors merge`. `--target` names the record that stays and `--source` each duplicate; `--file` can hold `field_sources` and `custom_field_sources`. A merge cannot be undone
+- Add `contracts preview-schedule --file contract.json`, with `--include-tax`, to preview the billing and revenue schedules without saving the contract
+- Add `contracts milestones list|complete` and `contracts terminations list|get|create|delete`. `delete` archives the termination and reverses its entries
+- Add `companies payment-instructions <company id>`, `export-jobs latest`, `bank-match populate`, `taxes calculate --file` and `withholding-tax open-items --company <id>`
+- Fix the `--all` resume hint of `contracts change-orders list`, which put the contract ID before the subcommand
+- `lines` shows a table of the line fields that matter for each record type: description, item, location, account, the document a payment applies to, quantity, rate, debit, credit, value and amount. A column shows only when a line on the page has a value in it. `--format json` still returns every field
+- Add `invoices pdf` and `customer-credits pdf`, which save the record PDF to the file that `--output` names
+- Add `invoices send`, `quotes send`, `amortizable-assets terminate`, `ownership-recognitions reverse` and `allocation-schedules run`. `--file` holds the request body; `allocation-schedules run` requires it, and the others send `{}` without it
+- Add `currencies toggle <code>`, which turns a transaction currency on or off, and `vat-rates import`, which adds the standard VAT rates that the organization does not have yet
+- Resources that have their own status filter next to the record status name it: `amortizable-assets list --asset-status`, `ownership-recognitions list --recognition-status` and `projects list --project-status`
+- `list` commands accept every filter the API offers for them, for example `invoices list --transaction-currency USD --payment-status paid`, `vendors list --is-1099-eligible true` and `accounts list --company 3`. ID filters take comma-separated values, other list filters repeat the flag, and true/false filters take `true` or `false`. Run `<command> list --help` to see the filters of a resource
+- `fixed-assets list --asset-status` filters by asset status (for example `disposed`); `--status` still filters by record status
+- `recurring invoices|bills|journal-entries list` accept `--status`, and `custom-fields list` accepts `--company`
+- `create` on transactions, recurring records and contracts accepts `--apply-default-classifications false` to store the line classifications in the file as they are
 - Add `gst-tax-rates` commands (`list`, `get`) to look up the `gst_tax_rate_id` for line items, filterable by `--country`, `--treatment`, `--active/--inactive`, and `--updated-after/--updated-before`. Rates show as percentages, with the component split for rates such as CGST + SGST
 - Add `webhooks` commands (`topics`, `list`, `get`, `create`, `update`, `delete`, `deliveries`) to manage webhooks and read their delivery history. `create` shows the signing secret once, and warns when a webhook has no topics
 - Add `classifications-lines list` to list classification values across all classifications, filterable by `--classification`, `--id`, `--name`, and `--active/--inactive`

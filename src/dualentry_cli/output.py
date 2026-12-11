@@ -5,12 +5,15 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from typing import NotRequired, TypedDict
+from typing import TYPE_CHECKING, NamedTuple, NotRequired, TypedDict
 
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 console = Console()
 
@@ -1805,3 +1808,77 @@ def _status_badge(status: str) -> str:
         return "-"
     color = _status_color(status)
     return f"[{color}]{status}[/{color}]"
+
+
+# ── Record lines (`<resource> lines <number>`) ───────────────────────
+
+_APPLIED_TO = (
+    ("invoice_number", "Invoice"),
+    ("bill_number", "Bill"),
+    ("customer_credit_number", "Customer credit"),
+    ("vendor_credit_number", "Vendor credit"),
+    ("vendor_prepayment_number", "Vendor prepayment"),
+    ("cash_sale_number", "Cash sale"),
+    ("vendor_refund_number", "Vendor refund"),
+)
+
+
+def _first(row: dict, *keys: str) -> object:
+    return next((row[k] for k in keys if row.get(k) not in (None, "")), None)
+
+
+def _line_account(row: dict) -> object:
+    number, name = row.get("account_number"), row.get("account_name")
+    if number and name:
+        return f"{number} {name}"
+    return _first(row, "account_number", "account_name", "account_id")
+
+
+def _line_applied_to(row: dict) -> str | None:
+    return next((f"{label} {row[key]}" for key, label in _APPLIED_TO if row.get(key) not in (None, "")), None)
+
+
+def _nonzero(value: object) -> object:
+    try:
+        return None if value is None or float(value) == 0 else value
+    except (ValueError, TypeError):
+        return value
+
+
+class _LineColumn(NamedTuple):
+    header: str
+    value: Callable[[dict], object]
+    render: Callable[[object], str] = str
+    justify: str = "left"
+
+
+# Fixed order; a column shows only when a row on the page has a value in it.
+_LINE_COLUMNS = (
+    _LineColumn("#", lambda r: r.get("position"), lambda position: str(int(position) + 1), "right"),
+    _LineColumn("Description", lambda r: _first(r, "memo", "description", "expense_description")),
+    _LineColumn("Item", lambda r: _first(r, "item_name", "item_id")),
+    _LineColumn("Location", lambda r: _first(r, "location_name", "location_id")),
+    _LineColumn("Account", _line_account),
+    _LineColumn("Applied to", _line_applied_to),
+    _LineColumn("Name", lambda r: _first(r, "customer_name", "vendor_name")),
+    _LineColumn("Quantity", lambda r: r.get("quantity"), _fmt_decimal, "right"),
+    _LineColumn("Rate", lambda r: r.get("rate"), _money, "right"),
+    _LineColumn("Debit", lambda r: _nonzero(r.get("debit")), _money, "right"),
+    _LineColumn("Credit", lambda r: _nonzero(r.get("credit")), _money, "right"),
+    _LineColumn("Value", lambda r: r.get("value"), _fmt_decimal, "right"),
+    _LineColumn("Amount", lambda r: r.get("amount"), _money, "right"),
+)
+
+
+def _line_list(items: list[dict]) -> None:
+    cells = [[column.value(row) for column in _LINE_COLUMNS] for row in items]
+    shown = [i for i in range(len(_LINE_COLUMNS)) if any(row[i] not in (None, "") for row in cells)]
+    table = Table()
+    for i in shown:
+        table.add_column(_LINE_COLUMNS[i].header, justify=_LINE_COLUMNS[i].justify)
+    for row in cells:
+        table.add_row(*["" if row[i] in (None, "") else _LINE_COLUMNS[i].render(row[i]) for i in shown])
+    console.print(table)
+
+
+_register("line", _line_list, None)
