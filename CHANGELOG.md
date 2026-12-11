@@ -8,6 +8,7 @@
 - Add `vat-rates create` and `vat-rates patch`
 - Add `add-attachments` to customer credits, customer payments, vendor credits, vendor prepayments and vendor prepayment applications
 - Add `lines <number>` to the 21 transaction types whose API lists the lines of one record, such as `invoices lines 318 --all`
+- `lines` shows a table of the line fields that matter for each record type: description, item, location, account, the document a payment applies to, quantity, rate, debit, credit, value and amount. A column shows only when a line on the page has a value in it. `--format json` still returns every field
 - Add `invoices pdf` and `customer-credits pdf`, which save the record PDF to the file that `--output` names
 - Add `invoices send`, `quotes send`, `amortizable-assets terminate`, `ownership-recognitions reverse` and `allocation-schedules run`. `--file` holds the request body; `allocation-schedules run` requires it, and the others send `{}` without it
 - Add `currencies toggle <code>`, which turns a transaction currency on or off, and `vat-rates import`, which adds the standard VAT rates that the organization does not have yet

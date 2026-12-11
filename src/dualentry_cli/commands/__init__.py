@@ -618,7 +618,7 @@ def _add_attachment_commands(app: typer.Typer, path: str, resource: str, *, repl
             _upload_attachments(path, resource, number, file, output, replace=True)
 
 
-def run_lines(path: str, number: str, *, resource: str, limit: int, offset: int, all_pages: bool, output: str) -> None:
+def run_lines(path: str, number: str, *, limit: int, offset: int, all_pages: bool, output: str) -> None:
     """List the lines of one record from `GET /{path}/{number}/lines/`."""
     from dualentry_cli.main import get_client
 
@@ -626,11 +626,11 @@ def run_lines(path: str, number: str, *, resource: str, limit: int, offset: int,
     route = f"/{path}/{stripped}/lines/"
     client = get_client()
     if not all_pages:
-        format_output(client.get(route, params={"limit": limit, "offset": offset}), resource=f"{resource}-line", fmt=output)
+        format_output(client.get(route, params={"limit": limit, "offset": offset}), resource="line", fmt=output)
         return
     data = client.paginate(route, start_offset=offset)
     next_offset = data.pop("next_offset", None)
-    format_output(data, resource=f"{resource}-line", fmt=output)
+    format_output(data, resource="line", fmt=output)
     if next_offset is not None:
         _warn_all_truncated(
             route,
@@ -653,7 +653,7 @@ def add_lines_command(app: typer.Typer, path: str, resource: str) -> None:
         all_pages: bool = AllPages,
         output: str = Format,
     ) -> None:
-        run_lines(path, number, resource=resource, limit=limit, offset=offset, all_pages=all_pages, output=output)
+        run_lines(path, number, limit=limit, offset=offset, all_pages=all_pages, output=output)
 
     lines_cmd.__doc__ = f"List the lines of one {resource} record, page by page."
 
