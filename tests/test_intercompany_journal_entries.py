@@ -4,6 +4,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from typer.testing import CliRunner
 
+from dualentry_cli.client import APIError
 from dualentry_cli.main import app
 from dualentry_cli.output import format_output
 
@@ -637,7 +638,12 @@ class TestIJEValidateComposition:
         assert "two" in result.output.lower() or "companies" in result.output.lower()
 
     def test_online_checks_company_access(self, mock_get_client, tmp_path):
-        mock_get_client.get.return_value = {"items": [{"id": 1}, {"id": 3}]}
+        def get_company(path, params=None):
+            if path == "/companies/2/":
+                raise APIError(404, "Resource not found.")
+            return {"id": 1}
+
+        mock_get_client.get.side_effect = get_company
         payload = _valid_payload()
         f = tmp_path / "ije.json"
         f.write_text(json.dumps(payload))
@@ -647,13 +653,35 @@ class TestIJEValidateComposition:
         assert "not accessible" in result.output.lower()
 
     def test_online_passes_when_all_companies_accessible(self, mock_get_client, tmp_path):
-        mock_get_client.get.return_value = {"items": [{"id": 1}, {"id": 2}]}
+        mock_get_client.get.return_value = {"id": 1}
         payload = _valid_payload()
         f = tmp_path / "ije.json"
         f.write_text(json.dumps(payload))
         result = runner.invoke(app, ["intercompany-journal-entries", "validate", "--file", str(f), "--online"])
         assert result.exit_code == 0
         assert "Valid" in result.output
+        assert [c.args[0] for c in mock_get_client.get.call_args_list] == ["/companies/1/", "/companies/2/"]
+
+    def test_online_does_not_list_companies(self, mock_get_client, tmp_path):
+        # A company past the first page of /companies/ must still pass.
+        mock_get_client.get.return_value = {"id": 250}
+        payload = _valid_payload()
+        payload["items"][2]["company_id"] = 250
+        payload["items"][3]["company_id"] = 250
+        f = tmp_path / "ije.json"
+        f.write_text(json.dumps(payload))
+        result = runner.invoke(app, ["intercompany-journal-entries", "validate", "--file", str(f), "--online"])
+        assert result.exit_code == 0
+        assert all(c.args[0] != "/companies/" for c in mock_get_client.get.call_args_list)
+
+    def test_online_reraises_non_404(self, mock_get_client, tmp_path):
+        mock_get_client.get.side_effect = APIError(500, "Server error (500).")
+        payload = _valid_payload()
+        f = tmp_path / "ije.json"
+        f.write_text(json.dumps(payload))
+        result = runner.invoke(app, ["intercompany-journal-entries", "validate", "--file", str(f), "--online"])
+        assert result.exit_code != 0
+        assert "not accessible" not in result.output.lower()
 
     def test_offline_skips_company_access_check(self, mock_get_client, tmp_path):
         payload = _valid_payload()

@@ -29,10 +29,20 @@ ATTACHMENT_RESOURCES = [
     "direct-expenses",
     "journal-entries",
     "statistical-journals",
+    "customer-credits",
+    "customer-payments",
+    "vendor-credits",
+    "vendor-prepayments",
+    "vendor-prepayment-applications",
+    "inventory-adjustments",
+    "inventory-fulfillments",
+    "inventory-receipts",
+    "inventory-transfers",
+    "ownership-recognitions",
 ]
 
 # Transaction resources whose v2 router has no attachments route.
-NO_ATTACHMENT_RESOURCES = ["customer-credits", "customer-payments", "vendor-credits", "vendor-prepayments", "vendor-prepayment-applications", "bank-transfers"]
+NO_ATTACHMENT_RESOURCES = ["bank-transfers", "quotes", "withholding-tax-remittances"]
 
 
 # The shape the API returns for each attachment on the updated record.

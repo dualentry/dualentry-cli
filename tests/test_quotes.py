@@ -66,12 +66,12 @@ def test_list_passes_quote_filters():
     client = MagicMock()
     client.get.return_value = {"items": [QUOTE], "count": 1}
 
-    result = _invoke(["quotes", "list", "--approval-status", "approved", "--customer", "7", "--valid-from", "2026-01-01", "--ordering", "-amount"], client)
+    result = _invoke(["quotes", "list", "--approval-status", "approved", "--customer", "7", "--valid-until-from", "2026-01-01", "--ordering", "-amount"], client)
 
     assert result.exit_code == 0, result.output
     client.get.assert_called_once_with(
         "/quotes/",
-        params={"approval_status": "approved", "customer_id": "7", "valid_until_from": "2026-01-01", "ordering": "-amount", "limit": 20, "offset": 0},
+        params={"approval_status": ["approved"], "customer_id": "7", "valid_until_from": "2026-01-01", "ordering": "-amount", "limit": 20, "offset": 0},
     )
     assert "QT-45" in result.output
 
@@ -80,10 +80,10 @@ def test_truncated_all_resume_hint_repeats_quote_filters():
     client = MagicMock()
     client.paginate.return_value = {"items": [QUOTE], "count": 250000, "next_offset": 100000}
 
-    result = _invoke(["quotes", "list", "--all", "--approval-status", "approved", "--valid-from", "2026-01-01", "--ordering", "-amount"], client)
+    result = _invoke(["quotes", "list", "--all", "--approval-status", "approved", "--valid-until-from", "2026-01-01", "--ordering", "-amount"], client)
 
     assert result.exit_code == 0, result.output
-    assert result.output.splitlines()[-1].strip() == "dualentry quotes list --all --offset 100000 --approval-status approved --valid-from 2026-01-01 --ordering -amount"
+    assert result.output.splitlines()[-1].strip() == "dualentry quotes list --all --offset 100000 --ordering -amount --valid-until-from 2026-01-01 --approval-status approved"
 
 
 def test_get_by_number_shows_totals_and_signing_order():
@@ -147,20 +147,20 @@ def test_display_options_reject_unknown_keys(tmp_path):
     assert result.exit_code == 2
 
 
-def test_update_patches_only_sent_fields(tmp_path):
+def test_patch_patches_only_sent_fields(tmp_path):
     file = tmp_path / "changes.json"
     file.write_text(json.dumps({"memo": "Renewal"}))
     client = MagicMock()
     client.patch.return_value = QUOTE
 
-    result = _invoke(["quotes", "update", "12", "-f", str(file), "-o", "json"], client)
+    result = _invoke(["quotes", "patch", "12", "-f", str(file), "-o", "json"], client)
 
     assert result.exit_code == 0, result.output
     client.patch.assert_called_once_with("/quotes/12/", json={"memo": "Renewal"})
 
 
-def test_update_needs_something_to_send():
-    result = _invoke(["quotes", "update", "12"], MagicMock())
+def test_patch_needs_something_to_send():
+    result = _invoke(["quotes", "patch", "12"], MagicMock())
 
     assert result.exit_code == 2
 
@@ -214,3 +214,28 @@ def test_template_is_valid_json():
 
     assert result.exit_code == 0
     assert json.loads(result.output)["items"][1]["billing_frequency"] == "monthly"
+
+
+def test_update_keeps_full_replacement(tmp_path):
+    file = tmp_path / "quote.json"
+    file.write_text('{"number":12,"memo":"Replacement"}')
+    client = MagicMock()
+    client.put.return_value = QUOTE
+
+    result = _invoke(["quotes", "update", "12", "--file", str(file), "-o", "json"], client)
+
+    assert result.exit_code == 0, result.output
+    client.put.assert_called_once_with("/quotes/12/", json={"number": 12, "memo": "Replacement"})
+
+
+def test_send_keeps_file_fields_and_json_response(tmp_path):
+    file = tmp_path / "send.json"
+    file.write_text('{"to_emails":["buyer@example.com"],"cc_emails":[]}')
+    client = MagicMock()
+    client.post.return_value = {"success": True}
+
+    result = _invoke(["quotes", "send", "12", "--file", str(file), "--subject", "Quote", "-o", "json"], client)
+
+    assert result.exit_code == 0, result.output
+    assert json.loads(result.output) == {"success": True}
+    client.post.assert_called_once_with("/quotes/12/send/", json={"to_emails": ["buyer@example.com"], "cc_emails": [], "subject": "Quote"})

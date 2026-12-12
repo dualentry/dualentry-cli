@@ -196,12 +196,12 @@ class TestParityResourceCommands:
         assert result.exit_code == 0
         mock_get_client.delete.assert_called_once_with("/custom-fields/9/")
 
-    def test_vat_rates_read_only(self):
+    def test_vat_rates_create_patch_and_import(self):
         from dualentry_cli.main import app as cli_app
 
         group = next(g for g in cli_app.registered_groups if g.name == "vat-rates")
         commands = {c.name for c in group.typer_instance.registered_commands}
-        assert commands == {"list", "get"}
+        assert commands == {"list", "get", "create", "patch", "import"}
 
     def test_statistical_journal_date_filters_use_api_names(self, mock_get_client):
         mock_get_client.get.return_value = {"items": [], "count": 0}

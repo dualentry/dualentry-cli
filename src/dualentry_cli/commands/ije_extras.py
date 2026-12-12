@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
 
+from dualentry_cli.client import APIError
+
 IJE_TEMPLATE = {
     "date": "2026-01-01",
     "memo": "Intercompany transfer",
@@ -95,14 +97,18 @@ def check_multi_company(payload: dict, client=None) -> list[str]:
 
 
 def check_company_access(payload: dict, client=None) -> list[str]:
+    # One GET per company in the payload, so the check does not depend on how many companies the organization has.
     if client is None:
         return []
     company_ids = {item.get("company_id") for item in payload.get("items", []) if item.get("company_id") is not None}
-    if not company_ids:
-        return []
-    data = client.get("/companies/", params={"limit": 100})
-    accessible = {c["id"] for c in data.get("items", [])}
-    unknown = company_ids - accessible
+    unknown = []
+    for company_id in sorted(company_ids, key=str):
+        try:
+            client.get(f"/companies/{company_id}/")
+        except APIError as e:
+            if e.status_code != 404:
+                raise
+            unknown.append(company_id)
     if unknown:
         return [f"Company IDs not accessible: {', '.join(str(c) for c in sorted(unknown))}"]
     return []

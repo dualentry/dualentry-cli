@@ -143,4 +143,4 @@ def test_wait_timeout_exits_one():
 def test_export_jobs_commands_registered():
     group = next(g for g in app.registered_groups if g.name == "export-jobs")
     names = {c.name for c in group.typer_instance.registered_commands}
-    assert names == {"create", "list", "get", "wait"}
+    assert names == {"create", "list", "get", "latest", "wait"}

@@ -9,26 +9,12 @@ from pathlib import Path
 
 import typer
 
-from dualentry_cli.commands import AllPages, Format, Limit, Offset, ResumeFlag, Search, Status
-from dualentry_cli.commands.actions import load_json_file, make_action_app, run_list
+from dualentry_cli.commands import ApplyDefaultClassifications, Format, post_create
+from dualentry_cli.commands.actions import load_json_file
 from dualentry_cli.output import format_output
-
-app = make_action_app("Manage quotes (requires the CPQ subscription). Approvers approve or reject quotes in DualEntry; the API does not render quote PDFs or payment schedules.")
 
 _REFERENCE_RE = re.compile(r"^QT-?(\d+)$", re.IGNORECASE)
 _DISPLAY_OPTION_KEYS = ("headline_total", "total_rows", "year_by_year")
-
-# Every list filter, so the --all resume hint repeats all of them.
-_RESUME_FLAGS: dict[str, ResumeFlag] = {
-    "search": "--search",
-    "status": "--status",
-    "approval_status": "--approval-status",
-    "company_id": "--company",
-    "customer_id": "--customer",
-    "valid_until_from": "--valid-from",
-    "valid_until_to": "--valid-to",
-    "ordering": "--ordering",
-}
 
 QUOTE_TEMPLATE = {
     "company_id": 1,
@@ -64,7 +50,7 @@ def _client():
     return get_client()
 
 
-def _quote_number(client, reference: str) -> str:
+def quote_number(client, reference: str) -> str:
     """Resolve a quote number or QT-<id> reference to the quote number the API routes on."""
     raw = reference.strip()
     if match := _REFERENCE_RE.match(raw):
@@ -94,51 +80,9 @@ def _display_options(value: str | None) -> dict:
     return {f"document_{key}": option for key, option in options.items()}
 
 
-@app.command("list")
-def list_quotes(
-    limit: int = Limit,
-    offset: int = Offset,
-    all_pages: bool = AllPages,
-    search: str | None = Search,
-    status: str | None = Status,
-    approval_status: str | None = typer.Option(None, "--approval-status", help="draft, pending_approval, approved or rejected"),
-    company: str | None = typer.Option(None, "--company", "-c", help="Filter by company ID"),
-    customer: str | None = typer.Option(None, "--customer", help="Filter by customer ID"),
-    valid_from: str | None = typer.Option(None, "--valid-from", help="Valid until on or after (YYYY-MM-DD)"),
-    valid_to: str | None = typer.Option(None, "--valid-to", help="Valid until on or before (YYYY-MM-DD)"),
-    ordering: str | None = typer.Option(None, "--ordering", help="Sort field, e.g. -amount, valid_until, customer__name"),
-    output: str = Format,
-):
-    """List quotes."""
-    run_list(
-        "quotes",
-        resource="quote",
-        resume_flags=_RESUME_FLAGS,
-        limit=limit,
-        offset=offset,
-        all_pages=all_pages,
-        output=output,
-        search=search,
-        status=status,
-        approval_status=approval_status,
-        company_id=company,
-        customer_id=customer,
-        valid_until_from=valid_from,
-        valid_until_to=valid_to,
-        ordering=ordering,
-    )
-
-
-@app.command("get")
-def get_quote(quote: str = Quote, output: str = Format):
-    """Get a quote with its lines, recipients, approval status, and totals."""
-    client = _client()
-    format_output(client.get(f"/quotes/{_quote_number(client, quote)}/"), resource="quote", fmt=output)
-
-
-@app.command("create")
 def create_quote(
     file: Path = typer.Option(..., "--file", "-f", help="JSON file with the quote (see `dualentry quotes template`)"),
+    apply_default_classifications: str | None = ApplyDefaultClassifications,
     display_options: str | None = DisplayOptions,
     output: str = Format,
 ):
@@ -149,11 +93,10 @@ def create_quote(
     On recurring lines, rate is the price per billing period.
     """
     payload = load_json_file(file) | _display_options(display_options)
-    format_output(_client().post("/quotes/", json=payload), resource="quote", fmt=output)
+    format_output(post_create(_client(), "quotes", payload, apply_default_classifications), resource="quote", fmt=output)
 
 
-@app.command("update")
-def update_quote(
+def patch_quote(
     quote: str = Quote,
     file: Path | None = typer.Option(None, "--file", "-f", help="JSON file with the fields to change"),
     display_options: str | None = DisplayOptions,
@@ -170,19 +113,19 @@ def update_quote(
         typer.secho("Error: provide --file and/or --display-options.", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)
     client = _client()
-    format_output(client.patch(f"/quotes/{_quote_number(client, quote)}/", json=payload), resource="quote", fmt=output)
+    format_output(client.patch(f"/quotes/{quote_number(client, quote)}/", json=payload), resource="quote", fmt=output)
 
 
-@app.command("submit")
 def submit_quote(quote: str = Quote, output: str = Format):
     """Submit a draft or rejected quote for approval."""
     client = _client()
-    format_output(client.patch(f"/quotes/{_quote_number(client, quote)}/", json={"record_status": "posted"}), resource="quote", fmt=output)
+    format_output(client.patch(f"/quotes/{quote_number(client, quote)}/", json={"record_status": "posted"}), resource="quote", fmt=output)
 
 
-@app.command("send")
 def send_quote(
     quote: str = Quote,
+    file: Path | None = typer.Option(None, "--file", "-f", help="JSON request body"),
+    output: str = Format,
     to: list[str] = typer.Option([], "--to", help="Recipient; repeat for more. Defaults to the quote's buyers"),
     cc: list[str] = typer.Option([], "--cc", help="CC address; repeat for more"),
     bcc: list[str] = typer.Option([], "--bcc", help="BCC address; repeat for more"),
@@ -196,7 +139,9 @@ def send_quote(
     if pdf and no_pdf:
         typer.secho("Error: use --pdf or --no-pdf, not both.", fg=typer.colors.RED, err=True)
         raise typer.Exit(code=2)
-    body: dict = {"to_emails": to, "cc_emails": cc, "bcc_emails": bcc, "subject": subject, "message": message, "reply_to": reply_to}
+    body = load_json_file(file) if file else {}
+    options: dict = {"to_emails": to, "cc_emails": cc, "bcc_emails": bcc, "subject": subject, "message": message, "reply_to": reply_to}
+    body.update({key: value for key, value in options.items() if value not in (None, [])})
     if pdf:
         if not pdf.exists():
             typer.secho(f"Error: File not found: {pdf}", fg=typer.colors.RED, err=True)
@@ -205,17 +150,16 @@ def send_quote(
     elif no_pdf:
         body["attach_pdf"] = False
     client = _client()
-    number = _quote_number(client, quote)
-    client.post(f"/quotes/{number}/send/", json={key: value for key, value in body.items() if value not in (None, [])})
-    typer.secho(f"Quote {number} sent.", fg=typer.colors.GREEN)
-
-
-@app.command("template")
-def template(output_file: Path | None = typer.Option(None, "--output", "-o", help="Write the template to a file instead of stdout")):
-    """Output a sample quote JSON file."""
-    content = json.dumps(QUOTE_TEMPLATE, indent=2)
-    if output_file:
-        output_file.write_text(content + "\n")
-        typer.secho(f"Template written to {output_file}", fg=typer.colors.GREEN)
+    number = quote_number(client, quote)
+    result = client.post(f"/quotes/{number}/send/", json=body)
+    if output == "json":
+        format_output(result, fmt=output)
     else:
-        typer.echo(content)
+        typer.secho(f"Quote {number} sent.", fg=typer.colors.GREEN)
+
+
+def add_quote_commands(app: typer.Typer) -> None:
+    app.command("create")(create_quote)
+    app.command("patch")(patch_quote)
+    app.command("submit")(submit_quote)
+    app.command("send")(send_quote)

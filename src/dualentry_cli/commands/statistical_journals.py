@@ -10,6 +10,8 @@ import typer
 from dualentry_cli.cli import HelpfulGroup
 from dualentry_cli.commands import (
     AllPages,
+    ApplyDefaultClassifications,
+    FilterValues,
     Format,
     Limit,
     Offset,
@@ -19,9 +21,14 @@ from dualentry_cli.commands import (
     _add_attachment_commands,
     _load_json_file,
     _strip_record_prefix,
+    _supplied,
+    add_lines_command,
     csv_ints_option,
+    post_create,
+    with_list_filters,
 )
 from dualentry_cli.commands.actions import run_list
+from dualentry_cli.commands.extra_filters import ROUTE_TO_EXTRA_FILTERS
 from dualentry_cli.output import format_output
 
 app = typer.Typer(help="Manage statistical journals", no_args_is_help=True, cls=HelpfulGroup)
@@ -54,6 +61,7 @@ _RESUME_FLAGS: dict[str, ResumeFlag] = {
 
 
 @app.command("list")
+@with_list_filters(ROUTE_TO_EXTRA_FILTERS["statistical-journals"])
 def list_cmd(
     limit: int = Limit,
     offset: int = Offset,
@@ -83,6 +91,7 @@ def list_cmd(
     updated_before: str | None = typer.Option(None, "--updated-before", help="Updated before timestamp (ISO 8601)"),
     ordering: str | None = typer.Option(None, "--ordering", help="Sort order (API field name, optional leading -)"),
     output: str = Format,
+    filter_values: FilterValues | None = None,
 ):
     """List statistical journals."""
     run_list(
@@ -108,6 +117,7 @@ def list_cmd(
         updated_after=updated_after or None,
         updated_before=updated_before or None,
         ordering=ordering or None,
+        extra=filter_values,
     )
 
 
@@ -127,14 +137,13 @@ def get_cmd(
 @app.command("create")
 def create_cmd(
     file: Path = typer.Option(..., "--file", "-f", help="JSON file with record data"),
+    apply_default_classifications: str | None = ApplyDefaultClassifications,
     output: str = Format,
 ):
     """Create a statistical journal from a JSON file."""
     from dualentry_cli.main import get_client
 
-    payload = _load_json_file(file)
-    client = get_client()
-    data = client.post("/statistical-journals/", json=payload)
+    data = post_create(get_client(), "statistical-journals", _load_json_file(file), _supplied(apply_default_classifications))
     format_output(data, resource="statistical-journal", fmt=output)
 
 
@@ -154,3 +163,4 @@ def update_cmd(
 
 
 _add_attachment_commands(app, "statistical-journals", "statistical-journal", replace=False)
+add_lines_command(app, "statistical-journals", "statistical-journal")
