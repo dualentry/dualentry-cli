@@ -3,6 +3,7 @@ import json
 from unittest.mock import MagicMock, patch
 
 import pytest
+from rich.text import Text
 from typer.testing import CliRunner
 
 from dualentry_cli.client import APIError
@@ -165,7 +166,7 @@ def test_send_does_not_treat_padded_company_codes_as_ids():
     result = _invoke(["quotes", "send", "QT-0045"], client)
 
     assert result.exit_code == 2
-    assert "--code" in result.output
+    assert "--code" in Text.from_ansi(result.output).plain
     client.get.assert_not_called()
     client.post.assert_not_called()
 
@@ -200,7 +201,7 @@ def test_update_rejects_invalid_files_before_lookup(tmp_path, content):
     result = _invoke(["quotes", "update", "QT-45", "-f", str(file)], client)
 
     assert result.exit_code == 2
-    assert "--file" in result.output
+    assert "--file" in Text.from_ansi(result.output).plain
     client.get.assert_not_called()
     client.put.assert_not_called()
 
