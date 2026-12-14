@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, assert_never
+from typing import TYPE_CHECKING, Annotated, Literal, NamedTuple, assert_never
 
 import typer
 
@@ -768,7 +768,6 @@ def make_resource_app(
     has_delete: bool = False,
     delete_archives: bool = False,
     has_number: bool = False,
-    resolve_get_number: Callable[[Any, str], str] | None = None,
     has_post: bool = False,
     has_attachments: bool = False,
     has_replace_attachments: bool = False,
@@ -891,7 +890,7 @@ def make_resource_app(
             from dualentry_cli.main import get_client
 
             client = get_client()
-            stripped = resolve_get_number(client, value) if resolve_get_number else _strip_record_prefix(value)
+            stripped = _strip_record_prefix(value)
             try:
                 data = client.get(f"/{path}/{stripped}/")
             except APIError as e:

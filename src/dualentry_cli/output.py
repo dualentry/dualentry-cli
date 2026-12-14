@@ -810,7 +810,7 @@ _register("fixed-asset", _fixed_asset_list, _fixed_asset_detail)
 
 # ── Quote ────────────────────────────────────────────────────────────
 
-_APPROVAL_COLORS = {"draft": "yellow", "pending_approval": "cyan", "approved": "green", "rejected": "red"}
+_APPROVAL_COLORS = {"draft": "yellow", "awaiting_approval": "cyan", "approved": "green", "rejected": "red"}
 _CADENCE_LABELS = {
     "one_time": "One-time",
     "daily": "Daily",
@@ -848,11 +848,11 @@ def _quote_list(items):
         table.add_row(
             _fmt_id(r.get("id"), "quote"),
             str(r.get("number", "-")),
-            r.get("customer_name") or r.get("name") or "-",
+            Text(r.get("customer_name") or r.get("name") or "-"),
             r.get("contract_start_date", "-"),
             r.get("valid_until", "-"),
             _money(r.get("amount"), r.get("currency_iso_4217_code", "")),
-            _approval_badge(r.get("approval_status")),
+            _approval_badge(r.get("send_status")),
         )
 
     console.print(table)
@@ -863,36 +863,39 @@ def _quote_detail(r):
     header = Text()
     header.append("QUOTE", style="bold")
     header.append(f"  #{r.get('number', '')}  {_fmt_id(r.get('id'), 'quote')}", style="bold cyan")
-    status = r.get("approval_status") or ""
+    status = r.get("send_status") or ""
     header.append(f"  {status.replace('_', ' ').upper()}", style=_APPROVAL_COLORS.get(status, "white"))
     if r.get("sent_at"):
         header.append("  SENT", style="green")
     console.print(Panel(header, expand=False))
 
-    end = {"after": f"after {r.get('number_of_months')} months ({r.get('contract_end_date')})", "date": r.get("contract_end_date"), "ongoing": "ongoing"}
+    end = r.get("contract_end_date") or "ongoing"
+    if r.get("contract_end_type") == "after":
+        end = f"{end} ({r['number_of_months']} months)"
     details = Table.grid(padding=(0, 2))
     details.add_column(style="dim", min_width=16)
     details.add_column()
-    details.add_row("Customer:", r.get("customer_name") or r.get("name") or "-")
-    details.add_row("Company:", r.get("company_name", "-"))
-    details.add_row("Contract:", f"{r.get('contract_start_date', '-')} to {end.get(r.get('contract_end_type'), '-')}")
+    details.add_row("Customer:", Text(r.get("customer_name") or r.get("name") or "-"))
+    details.add_row("Company:", Text(r.get("company_name") or "-"))
+    details.add_row("Contract:", f"{r.get('contract_start_date', '-')} to {end}")
     details.add_row("Valid Until:", r.get("valid_until", "-"))
     if r.get("memo"):
-        details.add_row("Memo:", r["memo"])
+        details.add_row("Memo:", Text(r["memo"]))
     console.print(details)
 
     lines = Table(title="Lines", show_lines=False)
-    lines.add_column("Item", min_width=18)
+    lines.add_column("Item", min_width=10)
     lines.add_column("Billing")
     lines.add_column("Service Period", justify="center")
     lines.add_column("Quantity", justify="right")
     lines.add_column("Rate", justify="right")
     lines.add_column("Line TCV", justify="right", style="bold")
     for line in r.get("items") or []:
-        period = f"{line.get('billing_start_date') or '-'} to {line.get('billing_end_date') or 'ongoing'}"
+        start, end_date = line.get("service_start_date", "-"), line.get("service_end_date")
+        period = start if start == end_date else f"{start} to {end_date or 'ongoing'}"
         item = line.get("item_name", "-") + (" (ramp)" if line.get("ramp_group_id") else "")
         lines.add_row(
-            item,
+            Text(item),
             _cadence(line.get("billing_frequency"), line.get("billing_interval")),
             period,
             _fmt_decimal(line.get("quantity")),
@@ -917,7 +920,8 @@ def _quote_detail(r):
 
     signers = sorted((p for p in r.get("recipients") or [] if p.get("signing_order")), key=lambda p: p["signing_order"])
     if signers:
-        console.print("[dim]Signing order:[/dim] " + ", ".join(f"{p['signing_order']}. {p.get('name')} ({p.get('side')})" for p in signers))
+        order = ", ".join(f"{p['signing_order']}. {p.get('name') or p.get('email')} ({p.get('side')})" for p in signers)
+        console.print(Text.assemble(("Signing order: ", "dim"), order))
 
 
 _register("quote", _quote_list, _quote_detail)

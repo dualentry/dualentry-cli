@@ -2,8 +2,7 @@
 
 ## [Unreleased]
 
-- Show quote lines, totals and signing order. Add quote submission, a sample quote, PDF and recipient flags for sending, and document display options on create and patch.
-
+- Look up quotes by number or `QT-` ID and review billing totals, service periods and signing order. Add a quote template, submission, email and PDF options, and `--display-options` on create, update and patch.
 - Add commands for inventory adjustments, fulfillments, receipts and transfers, locations, units of measure, quotes, ownership recognitions, projects, contract templates, amortizable assets, amortizations, allocation schedules, accrual templates, fixed asset classes, books, nexuses, withholding tax rates and remittances, terms, payment methods and paper check templates. Each offers the operations its API route has, for example `quotes list|get|create|update|patch` and `books list|get`
 - Add `currencies list`, `exchange-rates list` and `period-locks list`. `exchange-rates list` needs `--base-currency`, `--transaction-currency`, and `--effective-date` or both `--start-date` and `--end-date`
 - Add `workflows approvers list|get`
