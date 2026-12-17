@@ -160,6 +160,17 @@ def test_get_rejects_other_references():
     assert "not a quote number" in result.output
 
 
+def test_invoice_send_rejects_a_quote_id():
+    client = MagicMock()
+    client.post.return_value = {"success": True}
+
+    result = _invoke(["invoices", "send", "QT-45", "-o", "json"], client)
+
+    assert result.exit_code == 2
+    assert "Quote IDs" in Text.from_ansi(result.output).plain
+    client.post.assert_not_called()
+
+
 def test_send_does_not_treat_padded_company_codes_as_ids():
     client = MagicMock()
 
