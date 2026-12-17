@@ -35,6 +35,20 @@ Or via the install script:
 curl -fsSL https://raw.githubusercontent.com/dualentry/dualentry-cli/main/install.sh | sh
 ```
 
+The script installs the CLI files to `/usr/local/lib/dualentry` and links `/usr/local/bin/dualentry` to the executable there. Keep the whole folder: the executable needs the files next to it. To upgrade, run the script again.
+
+To install without `sudo`, set `INSTALL_DIR` to a folder you own that is on your `PATH`. The files go to a `lib` folder next to it, or to `LIB_DIR` if you set it:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/dualentry/dualentry-cli/main/install.sh | INSTALL_DIR="$HOME/.local/bin" sh
+```
+
+To uninstall, remove the link and the folder:
+
+```bash
+sudo rm -rf /usr/local/bin/dualentry /usr/local/lib/dualentry
+```
+
 ### Authenticate
 
 ```bash

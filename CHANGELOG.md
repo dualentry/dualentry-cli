@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Look up quotes by number or `QT-` ID and review billing totals, service periods and signing order. Add a quote template, submission, email and PDF options, and `--display-options` on create, update and patch.
+- Fix the install script, which failed with a 404 because it requested a file that releases no longer include. It now installs the CLI files to `/usr/local/lib/dualentry` and links `/usr/local/bin/dualentry` to them. Set `INSTALL_DIR` and `LIB_DIR` to use other directories. To upgrade, run the script again
 - Add commands for inventory adjustments, fulfillments, receipts and transfers, locations, units of measure, quotes, ownership recognitions, projects, contract templates, amortizable assets, amortizations, allocation schedules, accrual templates, fixed asset classes, books, nexuses, withholding tax rates and remittances, terms, payment methods and paper check templates. Each offers the operations its API route has, for example `quotes list|get|create|update|patch` and `books list|get`
 - Add `currencies list`, `exchange-rates list` and `period-locks list`. `exchange-rates list` needs `--base-currency`, `--transaction-currency`, and `--effective-date` or both `--start-date` and `--end-date`
 - Add `workflows approvers list|get`
