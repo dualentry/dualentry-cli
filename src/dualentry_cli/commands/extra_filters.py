@@ -503,10 +503,10 @@ ROUTE_TO_EXTRA_FILTERS: dict[str, tuple[ListFilter, ...]] = {
     "quotes": (
         text("custom_field_filters", help_text="Filter by header custom fields: <field id>=<text>, with | between pairs"),
         values("code"),
-        ids("id"),
+        ids("id", help_text="Quote IDs without the QT- prefix, comma-separated"),
         ids("number"),
-        text("valid_until_from"),
-        text("valid_until_to"),
+        text("valid_until_from", help_text="Valid until this date or later (YYYY-MM-DD)"),
+        text("valid_until_to", help_text="Valid until this date or earlier (YYYY-MM-DD)"),
         values("approval_status"),
         values("approval_status_scope"),
         values("email_status"),

@@ -21,6 +21,7 @@ from dualentry_cli.commands.ije_extras import IJE_CHECKS, IJE_ONLINE_EXTRA_CHECK
 from dualentry_cli.commands.inbox import add_inbox_commands
 from dualentry_cli.commands.merge import add_merge_command
 from dualentry_cli.commands.paper_checks import add_paper_check_commands
+from dualentry_cli.commands.quotes import QUOTE_TEMPLATE, QuoteGroup, add_quote_commands
 from dualentry_cli.commands.statistical_journals import app as statistical_journals_app
 from dualentry_cli.commands.taxes import app as taxes_app
 from dualentry_cli.commands.webhooks import app as webhooks_app
@@ -461,25 +462,19 @@ app.add_typer(
 )
 
 # Sales and purchasing
-app.add_typer(
-    make_resource_app(
-        "quotes",
-        "quote",
-        "quotes",
-        has_number=True,
-        has_patch=True,
-        extra_filters=ROUTE_TO_EXTRA_FILTERS["quotes"],
-        has_default_classifications=True,
-        actions=(
-            Action(
-                "send",
-                "Email an approved quote to its buyers. The file can set to_emails, cc_emails, bcc_emails, subject, message and attach_pdf; omitted fields fall back to the organization's quote email settings.",
-            ),
-        ),
-        filters={"search", "status", "company", "customer"} | SYNC,
-    ),
-    name="quotes",
+quotes_app = make_resource_app(
+    "quotes",
+    "quote",
+    "quotes",
+    has_get=False,
+    has_create=False,
+    has_update=False,
+    extra_filters=ROUTE_TO_EXTRA_FILTERS["quotes"],
+    filters={"search", "status", "company", "customer"} | SYNC,
+    template=QUOTE_TEMPLATE,
 )
+add_quote_commands(quotes_app)
+app.add_typer(quotes_app, name="quotes", cls=QuoteGroup, help="Manage quotes with a CPQ subscription.")
 app.add_typer(
     make_resource_app(
         "ownership recognitions",

@@ -15,8 +15,9 @@ from enum import StrEnum
 
 import pytest
 
-from dualentry_cli.client import DualEntryClient
+from dualentry_cli.client import APIError, DualEntryClient
 from dualentry_cli.commands.gst_tax_rates import GstCountry, GstTreatment
+from dualentry_cli.commands.quotes import quote_number
 from dualentry_cli.config import Config
 
 # ── Fixtures ────────────────────────────────────────────────────────
@@ -116,6 +117,31 @@ def test_numbered_resource_offset(client: DualEntryClient, path: str, detail_key
     assert_list(offset_data)
     # First item at offset=1 should match second item at offset=0
     assert offset_data["items"][0]["number"] == all_data["items"][1]["number"]
+
+
+def test_quotes_list_and_get_by_id(client: DualEntryClient):
+    try:
+        page = client.get("/quotes/", params={"limit": 1})
+    except APIError as exc:
+        if exc.status_code == 402:
+            pytest.skip("Quotes require a CPQ subscription")
+        raise
+    assert_list(page)
+    if not page["items"]:
+        pytest.skip("No quotes available to look up")
+
+    quote = page["items"][0]
+    assert_record(quote, ["id", "number", "send_status", "valid_until"])
+    number = quote_number(client, f"QT-{quote['id']}")
+    assert number == str(quote["number"])
+    detail = client.get(f"/quotes/{number}/")
+    assert detail["id"] == quote["id"]
+    assert_record(detail, ["items", "recipients", "document_headline_total", "document_total_rows", "document_year_by_year"])
+    assert_record(detail["totals"], ["one_time", "recurring", "tcv", "years"])
+    for line in detail["items"]:
+        assert_record(line, ["billing_frequency", "billing_interval", "service_start_date", "service_end_date", "ramp_group_id"])
+    for recipient in detail["recipients"]:
+        assert "signing_order" in recipient
 
 
 # ── ID-based resources ──────────────────────────────────────────────

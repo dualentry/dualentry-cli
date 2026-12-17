@@ -71,6 +71,30 @@ dualentry invoices list
 dualentry invoices create --file invoice.json
 ```
 
+### Create, review, and send a quote
+
+Quotes require a CPQ subscription. Start with a draft and edit the IDs, dates, lines and recipients in the template. In this example the quote number is `12` and its ID in `quotes list` is `QT-45`. Use either reference with `get`, `update`, `patch`, `submit` or `send`. Use `list --code` to look up a company-specific quote code.
+
+```bash
+dualentry quotes template --output quote.json
+# Edit quote.json before creating the draft.
+dualentry quotes create --file quote.json
+dualentry quotes list --status draft --company 1 --customer 7 --valid-until-from 2026-12-01
+dualentry quotes update QT-45 --file revised.json
+dualentry quotes patch 12 --display-options '{"headline_total":"annual","total_rows":["one_time","tcv"],"year_by_year":true}'
+dualentry quotes get QT-45
+dualentry quotes submit 12
+dualentry quotes list --status posted
+# Once approved, queue the email and any signing requests.
+dualentry quotes send 12
+```
+
+- `create` and `update` accept a full JSON quote. Set `record_status` to `"draft"` to save it or `"posted"` (the default) to submit it for approval. Use `patch` for partial edits. Supplying `items` or `recipients` replaces that list, so include each entry to keep with its `id`.
+- For recurring items, set `billing_frequency`, `billing_interval` and the `rate` per billing period. Use `billing_start_date` and `billing_end_date` to override contract dates. For ramp pricing, give consecutive segments of the same item a shared `ramp_group_id` UUID and a fixed contract end. Set `signing_order` on each signer in `recipients`, starting at 1.
+- In the file, use `document_headline_total`, `document_total_rows` and `document_year_by_year`. On `create`, `update` and `patch`, `--display-options` overrides just the corresponding fields you specify.
+- `get` shows service periods, totals by billing frequency, MRR, ARR, total contract value (or “Ongoing”), yearly totals and signing order. Use `-o json` to inspect all saved fields.
+- `send` uses the organization's email settings by default. DualEntry generates the PDF for signing. For quotes without signers, `--pdf quote.pdf` supplies your own PDF. Use `--no-pdf` to omit the attachment.
+
 ### Export transactions for a date range
 
 ```bash
