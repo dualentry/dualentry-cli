@@ -1,0 +1,41 @@
+name: Binary
+
+# The unit tests import the source, so they pass when the binary lacks a module.
+# This workflow builds and packages the binary as a release does, then runs it.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: binary-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  binary:
+    name: binary (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: macos-arm64
+          - os: macos-15-intel
+            target: macos-x86_64
+          - os: ubuntu-latest
+            target: linux-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v4
+        with:
+          python-version: "3.12"
+      - run: uv sync --dev --locked
+      - run: uv run python scripts/build.py
+      - name: Package as tarball
+        run: tar czf dist/dualentry-${{ matrix.target }}.tar.gz -C dist dualentry/
+      - name: Run the packaged binary
+        run: uv run python scripts/smoke_test.py dist/dualentry-${{ matrix.target }}.tar.gz
