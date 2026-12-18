@@ -1,0 +1,194 @@
+name: Install
+
+# Installs the latest release with each method that the README documents, then runs the result.
+# On a pull request, the install script and the uv package come from the pull request.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - install.sh
+      - pyproject.toml
+      - scripts/build.py
+      - .github/workflows/install.yml
+      - .github/workflows/release.yml
+  schedule:
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+  # release.yml calls this workflow after it uploads the binaries.
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  # The install script always downloads the latest release, so its version must always agree.
+  # Homebrew and uv must agree in a scheduled or manual run. After a release, the Homebrew
+  # formula changes some minutes later.
+  STRICT: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+
+jobs:
+  latest-release:
+    # A fork has no releases.
+    if: ${{ github.event_name != 'schedule' || github.repository == 'dualentry/dualentry-cli' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.latest.outputs.version }}
+    steps:
+      - id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if ! [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The tag of the latest release is not a version: $tag"
+            exit 1
+          fi
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+
+  script:
+    name: install.sh (${{ matrix.os }})
+    needs: latest-release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      EXPECTED: dualentry-cli ${{ needs.latest-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        if: ${{ github.event_name == 'pull_request' }}
+      - name: Get the install script
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            cp install.sh "$RUNNER_TEMP/install.sh"
+          else
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/main/install.sh" -o "$RUNNER_TEMP/install.sh"
+          fi
+      # Runners share IP addresses, so GitHub often refuses an API call that has no token.
+      # curl reads $CURL_HOME/.curlrc, so the script needs no input that is only for tests.
+      - name: Give curl the workflow token
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/curl"
+          printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" > "$RUNNER_TEMP/curl/.curlrc"
+      # The script comes from standard input, as in `curl ... | sh`.
+      - name: Install to a folder that needs no sudo
+        run: |
+          export INSTALL_DIR="$RUNNER_TEMP/prefix/bin"
+          CURL_HOME="$RUNNER_TEMP/curl" sh < "$RUNNER_TEMP/install.sh"
+          # A second run is an upgrade.
+          CURL_HOME="$RUNNER_TEMP/curl" sh < "$RUNNER_TEMP/install.sh"
+          actual=$("$INSTALL_DIR/dualentry" --version)
+          if [ "$actual" != "$EXPECTED" ]; then
+            echo "::error::The install script gave '$actual'. The latest release is '$EXPECTED'."
+            exit 1
+          fi
+      - name: Install to the default folders
+        run: |
+          CURL_HOME="$RUNNER_TEMP/curl" sh < "$RUNNER_TEMP/install.sh"
+          test -d /usr/local/lib/dualentry/_internal
+          actual=$(/usr/local/bin/dualentry --version)
+          if [ "$actual" != "$EXPECTED" ]; then
+            echo "::error::The install script gave '$actual'. The latest release is '$EXPECTED'."
+            exit 1
+          fi
+
+  homebrew:
+    name: Homebrew (${{ matrix.os }})
+    needs: latest-release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    env:
+      EXPECTED: dualentry-cli ${{ needs.latest-release.outputs.version }}
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      # The Linux runner has Homebrew, but not on the PATH.
+      - name: Put Homebrew on the PATH
+        if: ${{ runner.os == 'Linux' }}
+        run: echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+      - run: brew install dualentry/tap/dualentry
+      - name: Run the installed CLI
+        run: |
+          actual=$("$(brew --prefix)/bin/dualentry" --version)
+          echo "$actual"
+          if [ "$actual" != "$EXPECTED" ]; then
+            message="Homebrew gave '$actual'. The latest release is '$EXPECTED'."
+            if [ "$STRICT" = true ]; then
+              echo "::error::$message"
+              exit 1
+            fi
+            echo "::warning::$message"
+          fi
+
+  uv:
+    name: uv (${{ matrix.os }})
+    needs: latest-release
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      EXPECTED: dualentry-cli ${{ needs.latest-release.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        if: ${{ github.event_name == 'pull_request' }}
+      - uses: astral-sh/setup-uv@v4
+        with:
+          enable-cache: false
+      - name: Install
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            uv tool install .
+          else
+            uv tool install "git+https://github.com/$GITHUB_REPOSITORY.git"
+          fi
+      - name: Run the installed CLI
+        run: |
+          actual=$("$(uv tool dir --bin)/dualentry" --version)
+          echo "$actual"
+          # The package of a pull request has the version of its source.
+          if [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$actual" != "$EXPECTED" ]; then
+            message="uv gave '$actual'. The latest release is '$EXPECTED'."
+            if [ "$STRICT" = true ]; then
+              echo "::error::$message"
+              exit 1
+            fi
+            echo "::warning::$message"
+          fi
+
+  report:
+    name: Open an issue
+    needs: [script, homebrew, uv]
+    # A pull request and a manual run show the failure to the person who started them.
+    if: ${{ failure() && github.event_name != 'pull_request' && github.event_name != 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: The install check failed
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          number=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --limit 200 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
+          if [ -n "$number" ]; then
+            echo "Issue #$number is open. This run opens no second issue."
+            exit 0
+          fi
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body "Failed run: $RUN_URL
+
+          The check installs the latest release with the install script, with Homebrew and with uv. Then it runs \`dualentry --version\`. The name of the failed job gives the method and the system.
+
+          The check runs each day and after each release. It opens no second issue while this issue is open."
