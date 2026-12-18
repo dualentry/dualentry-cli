@@ -46,6 +46,15 @@ uv run pytest
 uv run pytest --cov=dualentry_cli --cov-report=term-missing
 ```
 
+The unit tests import the source, so they pass when the release binary lacks a module. To test the binary, build it and run the smoke test:
+
+```bash
+uv run python scripts/build.py
+uv run python scripts/smoke_test.py dist/dualentry/dualentry
+```
+
+The smoke test runs `--version`, `--show-completion`, and `--help` of each command group. CI runs it for each pull request on macOS (arm64, x86_64) and Linux (x86_64).
+
 ## Pull requests
 
 1. Create a branch from `main`
@@ -69,8 +78,12 @@ Run `python scripts/release.py patch` (or `minor`, `major`, or an explicit versi
 CI will:
 - Build binaries for macOS (arm64, x86_64) and Linux (x86_64)
 - Stamp the version from the tag into the binary
+- Run the smoke test on each binary. A binary that does not run stops the release
 - Upload binaries to the GitHub Release
 - Update the Homebrew tap formula with new SHA256 hashes
+- Install the release with the install script, Homebrew and uv, and run the result
+
+The `Install` workflow also runs each day, and on pull requests that change the install script or the build. In a daily run, each install method must give the version of the latest release. If the workflow fails in a daily run or after a release, it opens an issue.
 
 Users upgrade via `brew upgrade dualentry` or re-running the install script.
 
