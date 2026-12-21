@@ -10,6 +10,9 @@ import pytest
 import typer
 import typer.main
 
+# The script needs a pseudo-terminal, which Windows does not have. Skip this file there.
+pytest.importorskip("pty")
+
 _SPEC = importlib.util.spec_from_file_location("smoke_test", Path(__file__).resolve().parent.parent / "scripts" / "smoke_test.py")
 smoke = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(smoke)
@@ -96,6 +99,15 @@ def test_run_in_terminal_gives_the_exit_code_and_the_output():
 
     assert code == 3
     assert "hello" in out
+
+
+def test_run_in_terminal_reports_a_command_that_does_not_exist(tmp_path):
+    code, out = smoke.run_in_terminal(["no-such-command-of-this-test"])
+
+    assert code == 127
+    assert "no-such-command-of-this-test" in out
+    # The child stopped. It did not go on as a second copy of the test run.
+    assert tmp_path.exists()
 
 
 def test_run_in_terminal_stops_a_command_that_does_not_end():

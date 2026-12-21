@@ -189,9 +189,11 @@ jobs:
           echo "Sent release $RELEASE_TAG to dualentry/docs"
 
   # Install the new release with each method that the README documents.
+  # This job also runs after a failed build or upload. The release then has no binaries,
+  # so the install check fails and opens the issue.
   install:
     needs: upload
-    if: ${{ !github.event.release.prerelease }}
+    if: ${{ !cancelled() && !github.event.release.prerelease }}
     permissions:
       contents: read
       issues: write

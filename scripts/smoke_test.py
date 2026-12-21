@@ -80,7 +80,12 @@ def run_in_terminal(argv: list[str], timeout: float = TIMEOUT_SECONDS) -> tuple[
     """Run a command in a new pseudo-terminal. Return its exit code and what it wrote to the terminal."""
     pid, fd = pty.fork()
     if pid == 0:
-        os.execvp(argv[0], argv)  # noqa: S606
+        # The child is a copy of this process. It must not go back into the code of the parent.
+        try:
+            os.execvp(argv[0], argv)  # noqa: S606
+        except OSError as error:
+            os.write(2, f"{argv[0]}: {error}\n".encode())
+            os._exit(127)
     deadline = time.monotonic() + timeout
     chunks = []
     while True:

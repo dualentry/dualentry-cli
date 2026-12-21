@@ -83,7 +83,7 @@ CI will:
 - Update the Homebrew tap formula with new SHA256 hashes
 - Install the release with the install script, Homebrew and uv, and run the result
 
-The `Install` workflow also runs each day, and on pull requests that change the install script or the build. In a daily run, each install method must give the version of the latest release. If the workflow fails in a daily run or after a release, it opens an issue.
+The `Install` workflow also runs each day, and on pull requests that change the install script or the build. Each install method must give the version of the latest release. After a release, Homebrew can be behind for some minutes, so there that difference gives only a warning. If the workflow fails in a daily run or after a release, it opens an issue. A release whose build fails has no binaries, so the workflow fails and opens the issue.
 
 Users upgrade via `brew upgrade dualentry` or re-running the install script.
 

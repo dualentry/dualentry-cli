@@ -20,12 +20,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # The install script always downloads the latest release, so its version must always agree.
-  # Homebrew and uv must agree in a scheduled or manual run. After a release, the Homebrew
-  # formula changes some minutes later.
-  STRICT: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
-
 jobs:
   latest-release:
     # A fork has no releases.
@@ -78,10 +72,15 @@ jobs:
       # The script comes from standard input, as in `curl ... | sh`.
       - name: Install to a folder that needs no sudo
         run: |
+          # The runner has sudo without a password. This stand-in fails, so the step
+          # finds a script that uses sudo for a folder of the user.
+          mkdir "$RUNNER_TEMP/no-sudo"
+          printf '#!/bin/sh\necho "The install script used sudo for a folder of the user." >&2\nexit 1\n' > "$RUNNER_TEMP/no-sudo/sudo"
+          chmod +x "$RUNNER_TEMP/no-sudo/sudo"
           export INSTALL_DIR="$RUNNER_TEMP/prefix/bin"
-          CURL_HOME="$RUNNER_TEMP/curl" sh < "$RUNNER_TEMP/install.sh"
+          PATH="$RUNNER_TEMP/no-sudo:$PATH" CURL_HOME="$RUNNER_TEMP/curl" sh < "$RUNNER_TEMP/install.sh"
           # A second run is an upgrade.
-          CURL_HOME="$RUNNER_TEMP/curl" sh < "$RUNNER_TEMP/install.sh"
+          PATH="$RUNNER_TEMP/no-sudo:$PATH" CURL_HOME="$RUNNER_TEMP/curl" sh < "$RUNNER_TEMP/install.sh"
           actual=$("$INSTALL_DIR/dualentry" --version)
           if [ "$actual" != "$EXPECTED" ]; then
             echo "::error::The install script gave '$actual'. The latest release is '$EXPECTED'."
@@ -108,6 +107,9 @@ jobs:
     timeout-minutes: 15
     env:
       EXPECTED: dualentry-cli ${{ needs.latest-release.outputs.version }}
+      # After a release, the Homebrew formula changes some minutes later. Thus the version
+      # must agree in a scheduled or manual run only.
+      STRICT: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
@@ -157,14 +159,11 @@ jobs:
         run: |
           actual=$("$(uv tool dir --bin)/dualentry" --version)
           echo "$actual"
-          # The package of a pull request has the version of its source.
+          # The package of a pull request has the version of its source. In each other run,
+          # the source on the default branch must have the version of the latest release.
           if [ "$GITHUB_EVENT_NAME" != pull_request ] && [ "$actual" != "$EXPECTED" ]; then
-            message="uv gave '$actual'. The latest release is '$EXPECTED'."
-            if [ "$STRICT" = true ]; then
-              echo "::error::$message"
-              exit 1
-            fi
-            echo "::warning::$message"
+            echo "::error::uv gave '$actual'. The latest release is '$EXPECTED'."
+            exit 1
           fi
 
   report:
