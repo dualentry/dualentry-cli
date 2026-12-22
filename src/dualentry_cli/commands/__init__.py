@@ -69,11 +69,13 @@ def _resolve_by_internal_id(client, path: str, value: str) -> dict | None:
 
 def _strip_record_prefix(number: str) -> str:
     """Strip display prefix from a record number (e.g. 'JE-1619031' → '1619031')."""
-    if "-" in number:
-        prefix, _, rest = number.partition("-")
-        if prefix.upper() in _PREFIX_TO_RESOURCE and rest.isdigit():
-            return rest
-    return number
+    prefix, _, rest = number.partition("-")
+    if not rest.isdigit():
+        return number
+    resource = _PREFIX_TO_RESOURCE.get(prefix.upper())
+    if resource == "quote":
+        raise typer.BadParameter("Quote IDs can only be used with 'quotes' commands.")
+    return rest if resource else number
 
 
 def _supplied(value) -> str | None:

@@ -58,6 +58,49 @@ class TestInvoiceCommands:
         mock_get_client.post.assert_called_once_with("/invoices/", json=invoice_data)
 
 
+class TestQuoteCommands:
+    @pytest.mark.parametrize(
+        ("args", "method", "path"),
+        [(["create"], "post", "/quotes/"), (["update", "QT-45"], "put", "/quotes/12/"), (["patch", "QT-45"], "patch", "/quotes/12/")],
+    )
+    def test_quote_document_settings_and_nested_fields(self, args, method, path, mock_get_client, tmp_path):
+        ramp = {"item_id": 2, "quantity": 10, "billing_frequency": "monthly", "billing_interval": 2, "ramp_group_id": "c26e760f-6940-4837-82a1-e1e6758c9831"}
+        payload = {
+            "record_status": "draft",
+            "document_year_by_year": True,
+            "items": [
+                ramp | {"position": 1, "rate": 50, "billing_start_date": "2026-01-01", "billing_end_date": "2026-12-31"},
+                ramp | {"position": 2, "rate": 70, "billing_start_date": "2027-01-01", "billing_end_date": "2027-12-31"},
+            ],
+            "recipients": [
+                {"name": "Seller", "email": "sales@example.com", "side": "company", "signing_order": 2},
+                {"name": "Buyer", "email": "buyer@example.com", "side": "buyer", "signing_order": 1},
+            ],
+        }
+        file = tmp_path / "quote.json"
+        file.write_text(json.dumps(payload))
+        mock_get_client.get.return_value = {"items": [{"id": 45, "number": 12}]}
+        write = getattr(mock_get_client, method)
+        write.return_value = {"number": 12}
+        options = '{"headline_total":"annual","total_rows":["one_time","tcv"],"year_by_year":false}'
+
+        result = runner.invoke(app, ["quotes", *args, "-f", str(file), "--display-options", options, "-o", "json"])
+
+        assert result.exit_code == 0, result.output
+        write.assert_called_once_with(path, json=payload | {"document_headline_total": "annual", "document_total_rows": ["one_time", "tcv"], "document_year_by_year": False})
+
+    def test_quote_subscription_error_at_entrypoint(self, mock_get_client, monkeypatch, capsys):
+        from dualentry_cli.client import APIError
+        from dualentry_cli.main import main_entrypoint
+
+        monkeypatch.setattr("sys.argv", ["dualentry", "quotes", "list"])
+        mock_get_client.get.side_effect = APIError(402, "Subscription required for this feature")
+        with pytest.raises(SystemExit) as exc:
+            main_entrypoint()
+        assert exc.value.code == 1
+        assert "CPQ subscription" in capsys.readouterr().err
+
+
 class TestBillCommands:
     def test_bills_list(self, mock_get_client):
         mock_get_client.get.return_value = {"items": [], "count": 0}
