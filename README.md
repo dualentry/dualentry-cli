@@ -96,6 +96,23 @@ dualentry quotes send 12
 - `get` shows service periods, totals by billing frequency, MRR, ARR, total contract value (or “Ongoing”), yearly totals and signing order. Use `-o json` to inspect all saved fields.
 - `send` uses the organization's email settings by default. DualEntry generates the PDF for signing. For quotes without signers, `--pdf quote.pdf` supplies your own PDF. Use `--no-pdf` to omit the attachment.
 
+### Track quote signatures and download PDFs
+
+Use a quote number or the ID from `quotes list`. Viewing signatures and downloading PDFs require quote view access. Add `-o json` to `signing` or `sent-pdfs` for the full API response.
+
+```bash
+dualentry quotes signing 12
+dualentry quotes sent-pdfs QT-45
+# Use the ID of the send you want from the list, for example 47.
+dualentry quotes sent-pdf 12 47 --output original.pdf
+# Once the signed PDF is available, download it with the signature certificate.
+dualentry quotes signed-pdf 12 --output signed.pdf
+```
+
+`signing` shows each signer's progress, past signatures and why any were voided. `sent-pdfs` lists saved copies newest first. Each ID identifies the PDF sent at that time, even if the quote has since changed.
+
+To email a reminder, run `dualentry quotes resend-link 12`. You need quote edit access and the quote must be out for signature. For ordered signatures, only the current signer gets an email. Otherwise, each active signer gets their own email. Earlier links stay valid.
+
 ### Export transactions for a date range
 
 ```bash

@@ -6,14 +6,16 @@ import base64
 import json
 import re
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
+import httpx
 import typer
 
 from dualentry_cli.cli import HelpfulGroup
 from dualentry_cli.client import APIError
 from dualentry_cli.commands import ApplyDefaultClassifications, Format, post_create
-from dualentry_cli.commands.actions import load_json_file
-from dualentry_cli.output import format_output
+from dualentry_cli.commands.actions import load_json_file, show
+from dualentry_cli.output import format_output, print_quote_sent_pdfs, print_quote_signing
 
 _REFERENCE_RE = re.compile(r"QT-?([0-9]+)", re.IGNORECASE)
 _DISPLAY_OPTION_KEYS = ("headline_total", "total_rows", "year_by_year")
@@ -39,6 +41,7 @@ QUOTE_TEMPLATE = {
 }
 
 Quote = typer.Argument(help="Quote number (e.g. 12) or ID from 'quotes list' (e.g. QT-45)")
+PdfOutput = typer.Option(..., "--output", "-o", dir_okay=False, writable=True, help="PDF file to write")
 DisplayOptions = typer.Option(
     None,
     "--display-options",
@@ -53,6 +56,8 @@ class QuoteGroup(HelpfulGroup):
         except APIError as exc:
             if exc.status_code == 402:
                 raise APIError(402, "Quotes require an active CPQ subscription for your organization.") from exc
+            if exc.status_code == 403:
+                raise APIError(403, "Access denied. Check your credentials and quote permissions.") from exc
             raise
 
 
@@ -219,6 +224,92 @@ def send_quote(
         typer.secho(f"Quote {number} queued for sending.", fg=typer.colors.GREEN)
 
 
+def quote_signing(quote: str = Quote, output: str = Format) -> None:
+    """Show signer progress, signature history, void reasons and signed PDF availability."""
+    client = _client()
+    record = client.get(f"/quotes/{quote_number(client, quote)}/signing/")
+    if output == "json":
+        format_output(record, fmt=output)
+    else:
+        print_quote_signing(record)
+
+
+def sent_pdfs(quote: str = Quote, output: str = Format) -> None:
+    """List saved PDFs, newest first. Use the ID with 'quotes sent-pdf'."""
+    client = _client()
+    rows = client.get(f"/quotes/{quote_number(client, quote)}/sent_pdfs/")
+    if output == "json":
+        show(rows, resource="quote", output=output)
+    else:
+        print_quote_sent_pdfs(rows)
+
+
+def _save_pdf(url: str | None, destination: Path) -> None:
+    temporary = None
+    try:
+        link = httpx.URL(url if isinstance(url, str) else "")
+        if link.scheme != "https" or not link.host or link.userinfo:
+            raise httpx.InvalidURL("Missing or invalid PDF link")
+        # The download host must never receive the API client's credentials.
+        with httpx.stream("GET", link, timeout=30.0) as response:
+            response.raise_for_status()
+            chunks = response.iter_bytes(chunk_size=64 * 1024)
+            first = next(chunks, b"")
+            if response.status_code != 200 or not first.startswith(b"%PDF-"):
+                raise httpx.DecodingError("Expected a complete PDF")
+            with NamedTemporaryFile(dir=destination.parent, delete=False) as file:
+                temporary = Path(file.name)
+                file.write(first)
+                file.writelines(chunks)
+        temporary.replace(destination)
+        temporary = None
+    except (httpx.HTTPError, httpx.InvalidURL):
+        typer.secho("Could not download the quote PDF. Run the command again for a fresh link.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from None
+    except OSError as exc:
+        typer.secho(f"Could not save the PDF to {destination}. {exc}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+    typer.secho(f"PDF written to {destination}", fg=typer.colors.GREEN, err=True)
+
+
+def _download_quote_pdf(quote: str, output_file: Path, sent_pdf_id: int | None = None) -> None:
+    client = _client()
+    number = quote_number(client, quote)
+    path = "signed_pdf" if sent_pdf_id is None else f"sent_pdfs/{sent_pdf_id}"
+    try:
+        data = client.get(f"/quotes/{number}/{path}/")
+    except APIError as exc:
+        if exc.status_code != 404:
+            raise
+        hint = "Check 'quotes signing' for availability." if sent_pdf_id is None else "Check the PDF ID with 'quotes sent-pdfs'."
+        raise APIError(404, f"Quote {number} or its PDF is unavailable. {hint}") from exc
+    _save_pdf(data.get("url"), output_file)
+
+
+def sent_pdf(quote: str = Quote, sent_pdf_id: int = typer.Argument(..., min=1, help="PDF ID from 'quotes sent-pdfs'"), output_file: Path = PdfOutput) -> None:
+    """Download the original PDF for one send, even after the quote changes."""
+    _download_quote_pdf(quote, output_file, sent_pdf_id)
+
+
+def signed_pdf(quote: str = Quote, output_file: Path = PdfOutput) -> None:
+    """Download the final signed PDF with its signature certificate."""
+    _download_quote_pdf(quote, output_file)
+
+
+def resend_link(quote: str = Quote, output: str = Format) -> None:
+    """Email each active signer their existing link. Requires edit access and a quote out for signature."""
+    client = _client()
+    number = quote_number(client, quote)
+    result = client.post(f"/quotes/{number}/signing/resend/")
+    if output == "json":
+        format_output(result, fmt=output)
+    else:
+        typer.secho(f"Queued a reminder for each active signer on quote {number}.", fg=typer.colors.GREEN)
+
+
 def add_quote_commands(app: typer.Typer) -> None:
     app.command("get")(get_quote)
     app.command("get-number", help="Get a quote by number.")(get_quote)
@@ -228,3 +319,8 @@ def add_quote_commands(app: typer.Typer) -> None:
     app.command("patch")(patch_quote)
     app.command("submit")(submit_quote)
     app.command("send")(send_quote)
+    app.command("signing")(quote_signing)
+    app.command("sent-pdfs")(sent_pdfs)
+    app.command("sent-pdf")(sent_pdf)
+    app.command("signed-pdf")(signed_pdf)
+    app.command("resend-link")(resend_link)
