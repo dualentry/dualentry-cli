@@ -932,6 +932,63 @@ def _quote_detail(r):
 _register("quote", _quote_list, _quote_detail)
 
 
+def _quote_text(value: str) -> Text:
+    return Text("".join(char if char.isprintable() else " " for char in value))
+
+
+def print_quote_signing(record: dict) -> None:
+    status = record["signing_status"]
+    heading = "No current signing request." if status == "none" else status.replace("_", " ").capitalize()
+    if record["signers"]:
+        heading += f"  {record['signed_count']} of {record['signer_count']} signed"
+    console.print(Text(heading, style="bold"))
+    console.print("Signed PDF available" if record["signed_pdf_ready"] else "Signed PDF unavailable")
+    if status == "out_for_signature" and record.get("cutoff_at"):
+        console.print(f"Signing ends at {_local_minute(record['cutoff_at'])}")
+
+    if record["signers"]:
+        table = Table("#", "Signer", "Side", "State", "Since", title="Signers")
+        for signer in record["signers"]:
+            name = _quote_text(signer["name"]) + "\n" + _quote_text(signer["email"])
+            table.add_row(str(signer["signing_order"]), name, signer["side"], signer["state"], _local_minute(signer["state_at"]))
+        console.print(table)
+
+    if decline := record.get("decline"):
+        console.print(_quote_text(f"{decline['signer_name']} <{decline['signer_email']}> declined at {_local_minute(decline['declined_at'])}"))
+        if decline.get("reason"):
+            console.print(_quote_text(decline["reason"]))
+
+    if not record["signatures"]:
+        console.print("No signatures recorded.")
+        return
+    history = Table("Round", "Signer", "Kind", "Signed", "Status", title="Signature history")
+    for signature in record["signatures"]:
+        state = Text("Signed", style="green")
+        if signature["is_void"]:
+            state = Text("Void", style="yellow")
+            if cause := signature.get("void_cause"):
+                state.append(f" ({cause})")
+            if voided := signature.get("voided_at"):
+                state.append(f"\n{_local_minute(voided)}")
+        name = _quote_text(signature["signer_name"]) + "\n" + _quote_text(signature["signer_email"])
+        history.add_row(str(signature["signing_round_id"]), name, signature["kind"], _local_minute(signature["signed_at"]), state)
+    console.print(history)
+
+
+def print_quote_sent_pdfs(rows: list[dict]) -> None:
+    if not rows:
+        console.print("No sent PDFs for this quote.")
+        return
+    table = Table(title="Sent PDFs")
+    table.add_column("ID", style="bold", justify="right", no_wrap=True)
+    table.add_column("Sent", no_wrap=True)
+    table.add_column("File")
+    table.add_column("Size", justify="right")
+    for row in rows:
+        table.add_row(str(row["id"]), _local_minute(row["sent_at"]), _quote_text(row["file_name"]), _file_size(row["size"]))
+    console.print(table)
+
+
 # ── Customer ─────────────────────────────────────────────────────────
 
 
