@@ -34,6 +34,9 @@ jobs:
       - run: uv run python scripts/build.py
       - name: Package as tarball
         run: tar czf dist/dualentry-${{ matrix.target }}.tar.gz -C dist dualentry/
+      # The upload job needs this job, so a binary that does not run stops the upload.
+      - name: Run the packaged binary
+        run: uv run python scripts/smoke_test.py dist/dualentry-${{ matrix.target }}.tar.gz --expect-version "${GITHUB_REF_NAME#v}"
       - uses: actions/upload-artifact@v4
         with:
           name: dualentry-${{ matrix.target }}
@@ -184,3 +187,14 @@ jobs:
             -f 'client_payload[repo]=dualentry-cli' \
             -f "client_payload[release_tag]=$RELEASE_TAG"
           echo "Sent release $RELEASE_TAG to dualentry/docs"
+
+  # Install the new release with each method that the README documents.
+  # This job also runs after a failed build or upload. The release then has no binaries,
+  # so the install check fails and opens the issue.
+  install:
+    needs: upload
+    if: ${{ !cancelled() && !github.event.release.prerelease }}
+    permissions:
+      contents: read
+      issues: write
+    uses: ./.github/workflows/install.yml
