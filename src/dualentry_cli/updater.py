@@ -3,18 +3,18 @@
 from __future__ import annotations
 
 import json
-import subprocess
 import time
 from pathlib import Path
 
+import httpx
 import typer
 
-from dualentry_cli import __version__
+from dualentry_cli import USER_AGENT, __version__
 
 _CACHE_DIR = Path.home() / ".dualentry"
 _UPDATE_CACHE = _CACHE_DIR / ".update_check.json"
 _CHECK_INTERVAL = 86400  # 24 hours
-_REPO = "git+https://github.com/dualentry/dualentry-cli.git"
+_LATEST_RELEASE_URL = "https://api.github.com/repos/dualentry/dualentry-cli/releases/latest"
 
 
 def _read_cache() -> dict:
@@ -32,29 +32,20 @@ def _write_cache(data: dict) -> None:
 
 
 def _fetch_latest_version() -> str | None:
-    """Fetch latest version from GitHub by reading __init__.py from main branch."""
+    """Fetch the version of the latest published release from the GitHub API."""
     try:
-        result = subprocess.run(
-            ["git", "ls-remote", "--refs", "https://github.com/dualentry/dualentry-cli.git", "refs/tags/v*"],  # noqa: S607
-            capture_output=True,
-            text=True,
-            timeout=5,
-            check=False,
+        response = httpx.get(
+            _LATEST_RELEASE_URL,
+            timeout=5.0,
+            headers={"Accept": "application/vnd.github+json", "User-Agent": USER_AGENT},
         )
-        if result.returncode != 0 or not result.stdout.strip():
+        if response.status_code != httpx.codes.OK:
             return None
-        # Parse tags like "refs/tags/v0.2.0" and pick the latest
-        tags = []
-        for line in result.stdout.strip().splitlines():
-            ref = line.split("refs/tags/")[-1]
-            if ref.startswith("v"):
-                tags.append(ref[1:])  # strip "v"
-        if not tags:
-            return None
-        tags.sort(key=lambda v: [int(x) for x in v.split(".")], reverse=True)
-        return tags[0]
-    except (subprocess.TimeoutExpired, OSError, ValueError):
+        data = response.json()
+    except (httpx.HTTPError, ValueError):
         return None
+    tag = data.get("tag_name") if isinstance(data, dict) else None
+    return tag.removeprefix("v") if isinstance(tag, str) and tag.startswith("v") else None
 
 
 def check_for_updates() -> None:
