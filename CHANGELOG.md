@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Add `intercompany-bill-jobs` commands (`create`, `post-bills`, `list`, `get`, `wait`) to create bills from intercompany invoices and post draft bills in bulk. `get` and `wait` show the message of each skipped or failed invoice or bill
 - Review quote signatures and void reasons, download the original PDF for a send or the signed PDF with its certificate, and resend links to active signers.
 - Look up quotes by number or `QT-` ID and review billing totals, service periods and signing order. Add a quote template, submission, email and PDF options, and `--display-options` on create, update and patch.
 - Fix the install script, which failed with a 404 because it requested a file that releases no longer include. It now installs the CLI files to `/usr/local/lib/dualentry` and links `/usr/local/bin/dualentry` to them. Set `INSTALL_DIR` and `LIB_DIR` to use other directories. To upgrade, run the script again

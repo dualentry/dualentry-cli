@@ -1911,6 +1911,101 @@ def _export_job_detail(r: dict) -> None:
 _register("export-job", _export_job_list, _export_job_detail)
 
 
+# ── Intercompany bill jobs ───────────────────────────────────────────
+
+_BILL_JOB_KINDS = {"create_drafts": "Create drafts", "create_and_post": "Create and post", "post_bills": "Post bills"}
+_BILL_JOB_COLORS = {
+    "in_progress": "cyan",
+    "completed": "green",
+    "partially_failed": "yellow",
+    "failed": "red",
+    "created": "green",
+    "posted": "green",
+    "for_approval": "cyan",
+    "skipped": "yellow",
+}
+_BILL_JOB_COUNTS = (("created_count", "Created"), ("posted_count", "Posted"), ("for_approval_count", "For approval"), ("skipped_count", "Skipped"), ("failed_count", "Failed"))
+
+
+def _bill_job_status(status: str) -> Text:
+    return Text(status.replace("_", " "), style=_BILL_JOB_COLORS.get(status, "white"))
+
+
+def _bill_job_bill(bill: dict | None) -> str:
+    if bill is None:
+        return "-"
+    if not bill["has_access"]:
+        return "No access"
+    return bill.get("code") or _fmt_id(bill["id"], "bill")
+
+
+def _bill_job_list(items: list[dict]) -> None:
+    table = Table(title="Intercompany Bill Jobs", show_lines=False)
+    table.add_column("ID", style="cyan")
+    table.add_column("Kind")
+    table.add_column("Status")
+    table.add_column("Total", justify="right")
+    table.add_column("Result")
+    table.add_column("Started by")
+    table.add_column("Created")
+    for r in items:
+        table.add_row(
+            str(r["id"]),
+            _BILL_JOB_KINDS.get(r["kind"], r["kind"]),
+            _bill_job_status(r["display_status"]),
+            str(r["total_count"]),
+            ", ".join(f"{r[key]} {label.lower()}" for key, label in _BILL_JOB_COUNTS if r[key]) or "-",
+            Text(r.get("created_by_name") or "-"),
+            r["created_at"][:16].replace("T", " "),
+        )
+    console.print(table)
+
+
+def _bill_job_detail(r: dict) -> None:
+    header = Text()
+    header.append("Intercompany Bill Job ", style="bold")
+    header.append(str(r["id"]), style="bold cyan")
+    header.append("  ")
+    header.append_text(_bill_job_status(r["display_status"]))
+    console.print(Panel(header, expand=False))
+
+    details = Table(show_header=False, box=None, padding=(0, 1))
+    details.add_column(style="dim", min_width=16)
+    details.add_column()
+    details.add_row("Kind:", _BILL_JOB_KINDS.get(r["kind"], r["kind"]))
+    details.add_row("Started by:", Text(r.get("created_by_name") or "-"))
+    if r.get("agent"):
+        details.add_row("Started from:", Text(r["agent"].get("client_name") or r["agent"]["channel"]))
+    details.add_row("Created:", r["created_at"])
+    details.add_row("Completed:", r.get("completed_at") or "-")
+    details.add_row("Total:", str(r["total_count"]))
+    for key, label in _BILL_JOB_COUNTS:
+        if r[key]:
+            details.add_row(f"{label}:", str(r[key]))
+    if r.get("error"):
+        details.add_row("Error:", Text(r["error"], style="red"))
+    console.print(details)
+
+    if not r["items"]:
+        return
+    table = Table(show_lines=False)
+    table.add_column("Invoice", no_wrap=True)
+    table.add_column("Bill", no_wrap=True)
+    table.add_column("Status", no_wrap=True)
+    table.add_column("Message")
+    for item in r["items"]:
+        table.add_row(
+            Text(item.get("invoice_code") or _fmt_id(item.get("invoice_id"), "invoice")),
+            Text(_bill_job_bill(item.get("bill"))),
+            _bill_job_status(item["status"]),
+            Text(item.get("message") or "-"),
+        )
+    console.print(table)
+
+
+_register("intercompany-bill-job", _bill_job_list, _bill_job_detail)
+
+
 # ── Recurring records (use generic transaction pattern) ──────────────
 
 for _prefix in ("recurring-invoice", "recurring-bill", "recurring-journal-entry"):

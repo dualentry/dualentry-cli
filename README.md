@@ -166,6 +166,19 @@ dualentry export-jobs create --format json
 dualentry export-jobs wait 42 --interval 10 --timeout 1800
 ```
 
+### Create bills from intercompany invoices in bulk
+
+```bash
+# Pass the internal_id of each invoice (not its number); add --post to also post the bills
+dualentry intercompany-bill-jobs create --invoice-id 101,102
+
+# Poll until the job finishes and show the result of each invoice (exit 1 if one failed)
+dualentry intercompany-bill-jobs wait 42
+
+# Post draft bills
+dualentry intercompany-bill-jobs post-bills --bill-id 201,202
+```
+
 ### Send events to your endpoint with a webhook
 
 ```bash
@@ -185,7 +198,7 @@ dualentry webhooks update 3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b --active
 | Category | Resources |
 |----------|-----------|
 | **Receivables** | Invoices, Quotes, Sales Orders, Customer Payments, Credits, Deposits |
-| **Payables** | Bills, Purchase Orders, Vendor Payments, Credits, Refunds |
+| **Payables** | Bills, Intercompany Bill Jobs, Purchase Orders, Vendor Payments, Credits, Refunds |
 | **Accounting** | Journal Entries, Bank Transfers, Fixed Assets, Depreciation, Amortizable Assets, Amortizations, Allocation Schedules, Accrual Templates, Books, Period Locks, Currencies, Exchange Rates |
 | **Inventory** | Inventory Adjustments, Fulfillments, Receipts, Transfers, Ownership Recognitions |
 | **Master Data** | Customers, Vendors, Items, Accounts, Classifications, Classification Lines, Locations, Units of Measure, Projects, Terms, Payment Methods, Fixed Asset Classes, Paper Check Templates |
@@ -196,7 +209,7 @@ dualentry webhooks update 3f2b8c1e-9a4d-4e6f-8b7a-1c2d3e4f5a6b --active
 | **Developers** | Export Jobs (destination data refresh), Webhooks |
 
 Most resources support `list`, `get`, `create`, and `update`; some (e.g. Bank Connections, Bank Match) expose a different verb set — see `--help`.
-Export jobs support `create`, `list`, `get`, and `wait` (poll until finished).
+Export jobs support `create`, `list`, `get`, and `wait` (poll until finished). Intercompany bill jobs also support `post-bills`.
 Transactions that accept files support `add-attachments` (see `dualentry <resource> --help`); invoices also support `replace-attachments`.
 Where the API allows partial updates, `patch` changes only the fields in the file, while `update` replaces the record.
 Transactions with many lines support `lines <number>`, which pages through the lines of one record. Invoices and customer credits support `pdf <number> --output FILE`.

@@ -19,6 +19,7 @@ from dualentry_cli.commands.fixed_assets import add_fixed_asset_commands
 from dualentry_cli.commands.gst_tax_rates import app as gst_tax_rates_app
 from dualentry_cli.commands.ije_extras import IJE_CHECKS, IJE_ONLINE_EXTRA_CHECKS, IJE_TEMPLATE
 from dualentry_cli.commands.inbox import add_inbox_commands
+from dualentry_cli.commands.intercompany_bill_jobs import app as intercompany_bill_jobs_app
 from dualentry_cli.commands.merge import add_merge_command
 from dualentry_cli.commands.paper_checks import add_paper_check_commands
 from dualentry_cli.commands.quotes import QUOTE_TEMPLATE, QuoteGroup, add_quote_commands
@@ -769,6 +770,7 @@ app.add_typer(inbox_app, name="inbox")
 app.add_typer(bank_match_app, name="bank-match")
 app.add_typer(bank_connections_app, name="bank-connections")
 app.add_typer(export_jobs_app, name="export-jobs")
+app.add_typer(intercompany_bill_jobs_app, name="intercompany-bill-jobs")
 app.add_typer(webhooks_app, name="webhooks")
 app.add_typer(taxes_app, name="taxes")
 app.add_typer(withholding_tax_app, name="withholding-tax")
