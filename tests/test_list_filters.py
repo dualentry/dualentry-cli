@@ -166,3 +166,32 @@ class TestApplyDefaultClassifications:
         result = runner.invoke(app, ["customers", "create", "--file", str(body), "--apply-default-classifications", "false"])
         assert result.exit_code == 2
         client.post.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("dates", "expected"),
+    [
+        (["--effective-date", "2026-01-15"], {"effective_date": "2026-01-15"}),
+        (["--start-date", "2026-01-01", "--end-date", "2026-01-31"], {"start_date": "2026-01-01", "end_date": "2026-01-31"}),
+    ],
+)
+def test_exchange_rate_date_and_currency_filters(client, dates, expected):
+    result = runner.invoke(
+        app,
+        [
+            "exchange-rates",
+            "list",
+            "--base-currency",
+            "USD",
+            "--transaction-currency",
+            "EUR",
+            "--transaction-currency",
+            "GBP",
+            *dates,
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    params = client.get.call_args.kwargs["params"]
+    assert params["base_currency"] == "USD"
+    assert params["transaction_currency"] == ["EUR", "GBP"]
+    assert {key: params[key] for key in expected} == expected

@@ -119,6 +119,16 @@ To email a reminder, run `dualentry quotes resend-link 12`. You need quote edit 
 dualentry journal-entries list --start-date 2025-01-01 --end-date 2025-03-31 --format json
 ```
 
+### Look up exchange rates
+
+Choose a base currency and repeat `--transaction-currency` for each currency you need.
+Use `--effective-date` for a single day or supply both endpoints of a date range.
+
+```bash
+dualentry exchange-rates list --base-currency USD --transaction-currency EUR --transaction-currency GBP --effective-date 2026-01-15
+dualentry exchange-rates list --base-currency USD --transaction-currency EUR --start-date 2026-01-01 --end-date 2026-01-31 --format json
+```
+
 ### Narrow a list with the API's filters
 
 ```bash
